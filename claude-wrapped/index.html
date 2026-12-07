@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Claude Wrapped 2026</title>
+<style>
+  html,body{margin:0;height:100%;background:#0a0a0a;overflow:hidden}
+  body{display:flex;align-items:center;justify-content:center;font-family:"Inter",sans-serif;color:#F0EEE6}
+  canvas{height:100vh;width:auto;max-width:100vw;object-fit:contain;cursor:pointer;display:block}
+  body.render canvas{height:auto;width:auto}
+  #hint{position:fixed;bottom:16px;left:0;right:0;text-align:center;font-size:13px;opacity:.6;pointer-events:none}
+  body.render #hint{display:none}
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<div id="hint">click to play / pause · ← → to scrub</div>
+<script>
+/* =========================================================================
+   CLAUDE WRAPPED 2026 — a motion-design piece rendered on a single canvas.
+   Every frame is a pure function of time: render(t). That lets the same file
+   play live in a browser and be rendered frame-by-frame to video (render.mjs).
+   ========================================================================= */
+
+// ---------------------------------------------------------------- data ----
+// Sample numbers. Swap these for your own and re-render.
+const DATA = {
+  year: 2026,
+  messages: 48213,
+  conversations: 1847,
+  tokensM: 18.6, inputM: 11.2, outputM: 7.4, novels: 155,
+  hours: 612,
+  peakHour: 23,
+  hourly: [6,3,1.2,.6,.3,.3,.5,1.5,3,5,6,6.5,5,5.5,6,6,5.5,5,5,6,7.5,9,10.5,12],
+  topics: [
+    ['Coding', 34, 628], ['Debugging', 19, 351], ['Writing & editing', 16, 296],
+    ['Learning', 12, 222], ['Brainstorming', 9, 166]
+  ],
+  monthly: [2210,2480,3105,3390,3620,3480,3950,4410,5240,6912,5170,4246],
+  languages: [['Python',41],['TypeScript',27],['Rust',13],['SQL',11],['Bash',8]],
+  codeBlocks: 18402,
+  streak: 87, streakStart: 214, streakLabel: 'AUG 3 — OCT 28', activeDays: 311,
+  archetype: ['Midnight', 'Architect'],
+  fun: [
+    [1204, '', 'times you said\n“thank you”'],
+    [312,  '', 'requests to\n“make it shorter”'],
+    [73,   '', 'bugs squashed\nafter 2 AM'],
+    [214,  '', 'messages in your\nlongest chat'],
+    [9,    '', 'haikus\nrequested'],
+    [4.7,  'k', 'files edited\ntogether'],
+  ],
+};
+
+// ------------------------------------------------------------- palette ----
+const C = {
+  ink:'#141413', cream:'#F0EEE6', terra:'#D97757', lime:'#C8F560', lav:'#B9A4FF',
+  pink:'#FF7AB6', teal:'#3DD6C6', navy:'#17173A', deep:'#0D3833', sun:'#FFC94D', white:'#FFFFFF'
+};
+
+// --------------------------------------------------------------- setup ----
+const W = 1080, H = 1920;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+
+// ------------------------------------------------------------- helpers ----
+const clamp = (x,a=0,b=1) => Math.max(a, Math.min(b, x));
+const P = (t,s,d) => clamp((t-s)/d);
+const lerp = (a,b,t) => a + (b-a)*t;
+const eOut = x => 1 - Math.pow(1-x, 3);
+const eOut5 = x => 1 - Math.pow(1-x, 5);
+const eIO = x => x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x+2, 3)/2;
+const eExpo = x => x >= 1 ? 1 : 1 - Math.pow(2, -10*x);
+const eBack = x => { const c1 = 1.70158, c3 = c1+1; return 1 + c3*Math.pow(x-1,3) + c1*Math.pow(x-1,2); };
+const eElastic = x => x<=0?0:x>=1?1:Math.pow(2,-10*x)*Math.sin((x*10-.75)*(2*Math.PI)/3)+1;
+const fmt = n => Math.round(n).toLocaleString('en-US');
+function rng(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+  let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+  return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+const F = (w, s, fam='Inter Display', it='') => `${it}${w} ${s}px "${fam}"`;
+
+// plain text
+function T(s, x, y, o={}){
+  ctx.save();
+  ctx.font = F(o.w ?? 700, o.s ?? 48, o.f, o.it ? 'italic ' : '');
+  ctx.fillStyle = o.c ?? C.ink;
+  ctx.textAlign = o.a ?? 'left';
+  ctx.textBaseline = o.b ?? 'alphabetic';
+  ctx.letterSpacing = (o.ls ?? 0) + 'px';
+  ctx.globalAlpha *= (o.al ?? 1);
+  if (o.stroke){ ctx.strokeStyle = o.c; ctx.lineWidth = o.stroke; ctx.lineJoin='round'; ctx.strokeText(s, x, y); }
+  else ctx.fillText(s, x, y);
+  ctx.restore();
+}
+// mono label
+const M = (s, x, y, o={}) => T(s, x, y, {f:'JetBrains Mono', w:o.w ?? 600, s:o.s ?? 30, ls:o.ls ?? 4, ...o});
+
+// masked per-letter slide-up reveal
+function RT(s, x, y, o, lt, start, stag=.028, dur=.7){
+  const size = o.s ?? 48;
+  ctx.save();
+  ctx.font = F(o.w ?? 800, size, o.f, o.it ? 'italic ' : '');
+  ctx.letterSpacing = (o.ls ?? 0) + 'px';
+  ctx.textAlign = 'left';
+  const total = ctx.measureText(s).width;
+  const a = o.a ?? 'left';
+  const x0 = a === 'center' ? x - total/2 : a === 'right' ? x - total : x;
+  ctx.beginPath(); ctx.rect(x0 - 80, y - size*1.1, total + 160, size*1.45); ctx.clip();
+  ctx.fillStyle = o.c ?? C.ink; ctx.strokeStyle = o.c ?? C.ink;
+  ctx.globalAlpha *= (o.al ?? 1);
+  if (o.stroke){ ctx.lineWidth = o.stroke; ctx.lineJoin = 'round'; }
+  for (let i = 0; i < s.length; i++){
+    const p = eOut5(P(lt, start + i*stag, dur));
+    if (p <= 0) continue;
+    const xo = ctx.measureText(s.slice(0, i)).width;
+    const dy = (1-p) * size * 1.15;
+    if (o.stroke) ctx.strokeText(s[i], x0 + xo, y + dy); else ctx.fillText(s[i], x0 + xo, y + dy);
+  }
+  ctx.restore();
+}
+
+// rolling odometer number
+function odometer(value, x, y, size, color, p, o={}){
+  const str = fmt(value);
+  ctx.save();
+  ctx.font = F(900, size, o.f, '');
+  ctx.letterSpacing = (o.ls ?? -size*0.04) + 'px';
+  ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  const dw = ctx.measureText('0').width*.94, cw = ctx.measureText(',').width;
+  let total = 0; for (const ch of str) total += ch === ',' ? cw : dw;
+  let cx = x - total/2;
+  const lh = size * 1.0;
+  ctx.beginPath(); ctx.rect(cx - 40, y - size*0.86, total + 80, size*1.02); ctx.clip();
+  const cur = value * p;
+  const digitsCount = str.replace(/,/g,'').length;
+  let k = digitsCount - 1;
+  for (const ch of str){
+    if (ch === ','){ ctx.fillText(',', cx, y); cx += cw; continue; }
+    const c = cur / Math.pow(10, k);
+    const d = Math.floor(c) % 10, pw = Math.pow(10, k);
+    // a digit only rolls while the digits below it carry over (classic odometer)
+    const f = k === 0 ? cur - Math.floor(cur) : clamp((cur % pw) - (pw - 1));
+    const roll = eIO(f);
+    ctx.textAlign = 'center';
+    ctx.fillText(String(d), cx + dw/2, y - roll*lh);
+    ctx.fillText(String((d+1)%10), cx + dw/2, y - roll*lh + lh);
+    ctx.textAlign = 'left';
+    cx += dw; k--;
+  }
+  ctx.restore();
+}
+
+function rr(x, y, w, h, r, fill){ ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fillStyle = fill; ctx.fill(); }
+
+function bubble(x, y, w, h, fill, right=false){
+  const r = Math.min(h/2, 36);
+  ctx.fillStyle = fill;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
+  ctx.beginPath();
+  if (!right){ ctx.moveTo(x + r*.4, y + h - 4); ctx.lineTo(x - 10, y + h + 16); ctx.lineTo(x + r*1.5, y + h - 2); }
+  else { ctx.moveTo(x + w - r*.4, y + h - 4); ctx.lineTo(x + w + 10, y + h + 16); ctx.lineTo(x + w - r*1.5, y + h - 2); }
+  ctx.fill();
+}
+
+// abstract starburst motif
+function spark(cx, cy, R, rot, col, grow = () => 1, n = 12, lw){
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot);
+  ctx.strokeStyle = col; ctx.lineCap = 'round'; ctx.lineWidth = lw ?? R*.17;
+  const lens = [1, .78, .92, .7, .96, .82, 1, .74, .9, .8, .97, .72, .88, .76];
+  for (let i = 0; i < n; i++){
+    const g = grow(i); if (g <= 0) continue;
+    const a = i/n * Math.PI*2 + (i%2 ? .06 : -.04);
+    const L = R * lens[i % lens.length] * g;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a)*L, Math.sin(a)*L); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function bg(col){ ctx.fillStyle = col; ctx.fillRect(0, 0, W, H); }
+
+function blob(x, y, r, col, a=1){
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, col); g.addColorStop(1, col + '00');
+  ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(x-r, y-r, r*2, r*2); ctx.restore();
+}
+
+// film grain
+const grain = (() => {
+  const g = document.createElement('canvas'); g.width = g.height = 256;
+  const gx = g.getContext('2d'); const id = gx.createImageData(256, 256); const r = rng(42);
+  for (let i = 0; i < id.data.length; i += 4){ const v = r()*255; id.data[i]=id.data[i+1]=id.data[i+2]=v; id.data[i+3]=255; }
+  gx.putImageData(id, 0, 0); return g;
+})();
+let grainPat = null;
+function drawGrain(t){
+  if (!grainPat) grainPat = ctx.createPattern(grain, 'repeat');
+  const f = Math.floor(t*30), r = rng(f*13+7);
+  ctx.save(); ctx.globalAlpha = .055; ctx.globalCompositeOperation = 'overlay';
+  ctx.translate(-r()*256, -r()*256); ctx.fillStyle = grainPat; ctx.fillRect(0, 0, W+256, H+256);
+  ctx.restore();
+}
+
+// ============================================================== SCENES ====
+
+// ---- 0 · INTRO ------------------------------------------------------------
+function sIntro(lt){
+  bg(C.ink);
+  // drifting chat bubbles
+  const r = rng(3);
+  const cols = [C.terra, C.lav, C.lime, C.pink, C.teal];
+  for (let i = 0; i < 22; i++){
+    const x = r()*W, sp = 40 + r()*90, w = 120 + r()*260, h = 64 + r()*30;
+    const y = ((r()*H*1.3 - lt*sp) % (H*1.3) + H*1.3) % (H*1.3) - 150;
+    ctx.globalAlpha = (.08 + r()*.1) * eOut(P(lt, r()*.8, 1));
+    bubble(x - w/2, y, w, h, cols[i % cols.length], i % 2 === 0);
+  }
+  ctx.globalAlpha = 1;
+
+  // typed label
+  const label = `// YEAR IN REVIEW · ${DATA.year}`;
+  const n = Math.floor(clamp((lt - .1) / 1.0) * label.length);
+  M(label.slice(0, n) + (Math.floor(lt*2.5) % 2 ? '▍' : ' '), 540, 220, {c:C.lime, a:'center', s:32});
+
+  // starburst
+  const sp = eBack(P(lt, .25, 1.0));
+  const pulse = 1 + .025*Math.sin(lt*4);
+  spark(540, 720, 260*sp*pulse, lt*.35 - (1-sp)*1.2, C.terra, i => eBack(P(lt, .25 + i*.04, .6)), 12, 44);
+  // inner ring
+  ctx.save(); ctx.globalAlpha = eOut(P(lt, .9, .6)) * .9;
+  ctx.strokeStyle = C.cream; ctx.lineWidth = 3; ctx.setLineDash([4, 14]);
+  ctx.lineDashOffset = -lt*40;
+  ctx.beginPath(); ctx.arc(540, 720, 340 + 10*Math.sin(lt*2), 0, Math.PI*2); ctx.stroke(); ctx.restore();
+
+  RT('Your year', 540, 1190, {s:120, w:900, c:C.cream, a:'center', ls:-3}, lt, .9);
+  RT('with Claude', 540, 1330, {s:120, w:900, c:C.terra, a:'center', ls:-3}, lt, 1.15);
+  RT('WRAPPED', 540, 1580, {s:186, w:900, c:C.lime, a:'center', ls:-4, stroke:5}, lt, 1.6, .05);
+  // fill wash over outlined WRAPPED
+  const fp = eIO(P(lt, 2.6, 1.2));
+  if (fp > 0){
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 1580 - 220*(fp) , W, 260*fp); ctx.clip();
+    T('WRAPPED', 540, 1580, {s:186, w:900, c:C.lime, a:'center', ls:-4}); ctx.restore();
+  }
+
+  // ticker
+  const ta = eOut(P(lt, 2.4, .6));
+  if (ta > 0){
+    ctx.save(); ctx.globalAlpha = ta;
+    ctx.fillStyle = C.lime; ctx.fillRect(0, 1760, W, 76);
+    const tick = `${fmt(DATA.messages)} MESSAGES  ✦  ${DATA.tokensM}M TOKENS  ✦  ${DATA.hours} HOURS  ✦  ${DATA.streak}-DAY STREAK  ✦  `;
+    ctx.font = F(800, 34, 'JetBrains Mono'); ctx.letterSpacing = '2px';
+    const tw = ctx.measureText(tick).width;
+    const off = -((lt*180) % tw);
+    ctx.fillStyle = C.ink; ctx.textBaseline = 'middle';
+    for (let x = off; x < W; x += tw) ctx.fillText(tick, x, 1800);
+    ctx.restore();
+  }
+}
+
+// ---- 1 · MESSAGES ---------------------------------------------------------
+function sMessages(lt){
+  bg(C.terra);
+  // columns of rising bubbles
+  const r = rng(11);
+  for (let c = 0; c < 6; c++){
+    const sp = 60 + r()*80;
+    for (let k = 0; k < 12; k++){
+      const w = 90 + r()*90, x = c*190 + 20 + (k%2)*30;
+      const y = ((k*190 - lt*sp - c*60) % (190*12) + 190*12) % (190*12) - 200;
+      ctx.globalAlpha = .1;
+      bubble(x, y, w, 56, C.ink, k%2===1);
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  RT('You sent Claude', 540, 560, {s:76, w:800, c:C.ink, a:'center', ls:-1}, lt, .25);
+  const p = eOut5(P(lt, .55, 2.8));
+  odometer(DATA.messages, 540, 900, 270, C.ink, p);
+  RT('messages', 540, 1060, {s:120, w:900, c:C.cream, a:'center', ls:-3}, lt, .9, .04);
+
+  const chips = [
+    [fmt(DATA.messages/365), 'messages a day, on average'],
+    [fmt(DATA.conversations), 'separate conversations'],
+    [Math.round(DATA.messages/DATA.conversations), 'messages per conversation'],
+  ];
+  chips.forEach(([num, label], i) => {
+    const q = eOut5(P(lt, 2.3 + i*.22, .8));
+    if (q <= 0) return;
+    const y = 1260 + i*150, x = lerp(-1000, 90, q);
+    rr(x, y, 900, 118, 59, i === 0 ? C.ink : C.cream);
+    T(num, x + 50, y + 80, {s:62, w:900, c:i === 0 ? C.lime : C.terra});
+    ctx.save(); ctx.font = F(900, 62); const nw = ctx.measureText(num).width; ctx.restore();
+    T(label, x + 50 + nw + 24, y + 76, {s:38, w:600, c:i === 0 ? C.cream : C.ink});
+  });
+  M('THAT’S A LOT OF “ONE MORE THING…”', 540, 1800, {c:C.ink, a:'center', s:26, al:eOut(P(lt, 3.4, .6))*.75});
+}
+
+// ---- 2 · TOKENS -----------------------------------------------------------
+function sTokens(lt){
+  bg(C.lav);
+  blob(900, 300, 500, C.pink, .35);
+  blob(150, 1700, 600, C.white, .3);
+
+  RT('Together you processed', 540, 270, {s:60, w:800, c:C.ink, a:'center'}, lt, .2, .02);
+  const v = DATA.tokensM * eOut5(P(lt, .45, 2.4));
+  ctx.save(); ctx.translate(540, 0);
+  const sc = 1 + .04*Math.sin(P(lt, .45, 2.4)*Math.PI);
+  ctx.scale(sc, sc);
+  T(v.toFixed(1) + 'M', 0, 560/sc, {s:280, w:900, c:C.ink, a:'center', ls:-10, al:eOut(P(lt,.4,.3))});
+  ctx.restore();
+  RT('tokens', 540, 700, {s:110, w:900, c:C.white, a:'center', ls:-3, it:true}, lt, .8, .04);
+
+  // stack of books
+  const books = 26, r = rng(5);
+  const cols = [C.ink, C.terra, C.cream, C.navy, C.pink, C.lime, C.teal, C.sun];
+  let y = 1800;
+  for (let i = 0; i < books; i++){
+    const h = 26 + r()*14, w = 280 + r()*130, jx = (r()-.5)*40, rot = (r()-.5)*.05;
+    const st = 1.0 + i*.07;
+    const q = P(lt, st, .55);
+    y -= h;
+    if (q <= 0) continue;
+    const by = lerp(-200, y, eOut(q)) + (q < 1 ? 0 : 0);
+    const bounce = q < 1 ? 0 : 0;
+    ctx.save(); ctx.translate(300 + jx, by + h/2 + bounce); ctx.rotate(rot*(1 + (1-eOut(q))*6));
+    const col = cols[i % cols.length];
+    rr(-w/2, -h/2, w, h, 5, col);
+    ctx.fillStyle = col === C.ink || col === C.navy ? 'rgba(255,255,255,.35)' : 'rgba(0,0,0,.25)';
+    ctx.fillRect(-w/2 + 26, -h/2 + 5, 5, h - 10); ctx.fillRect(w/2 - 34, -h/2 + 5, 5, h - 10);
+    ctx.fillRect(-w/2 + 60, -2, w*.35, 4);
+    ctx.restore();
+  }
+
+  // right column annotations
+  const a1 = eOut5(P(lt, 2.0, .7));
+  ctx.save(); ctx.globalAlpha = a1; ctx.translate(0, (1-a1)*60);
+  M('THAT’S ROUGHLY', 610, 1020, {c:C.ink, s:26});
+  T('≈' + DATA.novels, 600, 1200, {s:200, w:900, c:C.ink, ls:-8});
+  T('novels’ worth', 610, 1270, {s:50, w:800, c:C.ink});
+  ctx.restore();
+
+  const bars = [['YOU', DATA.inputM, C.ink], ['CLAUDE', DATA.outputM, C.terra]];
+  bars.forEach(([lab, val, col], i) => {
+    const q = eOut5(P(lt, 2.5 + i*.2, .9));
+    if (q <= 0) return;
+    const y = 1420 + i*170;
+    M(lab + (i ? ' WROTE' : ' SENT'), 610, y, {c:C.ink, s:24, al:q});
+    rr(610, y + 22, 400, 40, 20, 'rgba(20,20,19,.12)');
+    rr(610, y + 22, Math.max(40, 400 * (val/DATA.tokensM) * q), 40, 20, col);
+    T((val*q).toFixed(1) + 'M', 610, y + 120, {s:50, w:900, c:col, al:q});
+  });
+}
+
+// ---- 3 · HOURS ------------------------------------------------------------
+function sHours(lt){
+  bg(C.ink);
+  RT('Time spent together', 540, 250, {s:64, w:800, c:C.cream, a:'center'}, lt, .2, .02);
+  const v = DATA.hours * eOut5(P(lt, .4, 2.2));
+  T(fmt(v), 540, 560, {s:320, w:900, c:C.lime, a:'center', ls:-12});
+  RT('hours', 540, 660, {s:80, w:800, c:C.cream, a:'center', it:true}, lt, .7);
+
+  // radial 24h clock
+  const cx = 540, cy = 1150, r0 = 160, maxL = 250;
+  const mx = Math.max(...DATA.hourly);
+  ctx.save();
+  ctx.globalAlpha = eOut(P(lt, 1.0, .6));
+  ctx.strokeStyle = 'rgba(240,238,230,.15)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, r0 - 14, 0, Math.PI*2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, r0 + maxL + 18, 0, Math.PI*2); ctx.setLineDash([3, 12]); ctx.stroke();
+  ctx.restore();
+  for (let h = 0; h < 24; h++){
+    const q = eBack(P(lt, 1.1 + h*.045, .6));
+    if (q <= 0) continue;
+    const a = h/24 * Math.PI*2 - Math.PI/2;
+    const L = Math.max(10, DATA.hourly[h]/mx * maxL) * q;
+    const peak = h === DATA.peakHour;
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(a);
+    ctx.fillStyle = peak ? C.pink : `rgba(185,164,255,${.35 + .65*DATA.hourly[h]/mx})`;
+    rr(r0, -13, L, 26, 13, ctx.fillStyle);
+    ctx.restore();
+  }
+  ['12AM','6AM','12PM','6PM'].forEach((lab, i) => {
+    const a = i/4*Math.PI*2 - Math.PI/2, rr2 = r0 - 50;
+    M(lab, cx + Math.cos(a)*rr2, cy + Math.sin(a)*rr2 + 9, {c:C.cream, s:20, a:'center', ls:1, al:.5*eOut(P(lt,1.2,.6))});
+  });
+  // hand sweeping to peak
+  const hp = eIO(P(lt, 1.8, 1.3));
+  if (hp > 0){
+    const a = (DATA.peakHour/24) * Math.PI*2 * hp - Math.PI/2;
+    ctx.save(); ctx.strokeStyle = C.pink; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a)*(r0-70), cy + Math.sin(a)*(r0-70)); ctx.stroke();
+    ctx.fillStyle = C.pink; ctx.beginPath(); ctx.arc(cx, cy, 12, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  const pk = eBack(P(lt, 3.0, .6));
+  if (pk > 0){
+    ctx.save(); ctx.translate(cx + 250, cy - 330); ctx.scale(pk, pk); ctx.rotate(-.08);
+    rr(-150, -60, 300, 120, 60, C.pink);
+    T('11 PM', 0, 18, {s:56, w:900, c:C.ink, a:'center'});
+    M('PEAK HOUR', 0, 98, {c:C.pink, s:22, a:'center'});
+    ctx.restore();
+  }
+  RT('Night owl status: confirmed.', 540, 1650, {s:60, w:900, c:C.lime, a:'center', ls:-1}, lt, 3.3, .02);
+  T(`That’s about ${Math.floor(DATA.hours/365)}h ${Math.round((DATA.hours/365 % 1)*60)}m with Claude every single day.`, 540, 1730,
+    {s:34, w:500, c:C.cream, a:'center', al:.75*eOut(P(lt, 3.8, .6))});
+}
+
+// ---- 4 · TOPICS -----------------------------------------------------------
+function sTopics(lt){
+  bg(C.cream);
+  RT('Your top topics', 80, 300, {s:110, w:900, c:C.ink, ls:-4}, lt, .2, .03);
+  M('RANKED BY CONVERSATIONS', 84, 370, {c:C.terra, s:26, al:eOut(P(lt, .6, .5))});
+
+  DATA.topics.forEach(([name, pct, chats], i) => {
+    const st = .8 + i*.38;
+    const q = eOut5(P(lt, st, .9));
+    if (q <= 0) return;
+    const y = 470 + i*255, x = lerp(1100, 0, q);
+    const top = i === 0;
+    ctx.save(); ctx.translate(x, 0);
+    if (top){
+      rr(50, y, 980, 230, 40, C.ink);
+    } else {
+      ctx.strokeStyle = 'rgba(20,20,19,.12)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(60, y + 240); ctx.lineTo(1020, y + 240); ctx.stroke();
+    }
+    T(String(i+1), 100, y + 165, {s:150, w:900, c:top ? C.lime : C.terra, ls:-6});
+    T(name, 250, y + 92, {s:62, w:800, c:top ? C.cream : C.ink, ls:-1});
+    M(fmt(chats) + ' CHATS', 990, y + 88, {c:top ? C.cream : C.ink, s:22, a:'right', al:.6});
+    const bq = eOut5(P(lt, st + .35, 1.1));
+    const bw = 620 * (pct / DATA.topics[0][1]) * bq;
+    rr(250, y + 130, 620, 34, 17, top ? 'rgba(240,238,230,.12)' : 'rgba(20,20,19,.07)');
+    if (bw > 0) rr(250, y + 130, Math.max(34, bw), 34, 17, top ? C.lime : C.ink);
+    T(Math.round(pct*bq) + '%', 990, y + 162, {s:44, w:900, c:top ? C.lime : C.ink, a:'right'});
+    ctx.restore();
+  });
+  RT('Code is your love language.', 540, 1830, {s:52, w:800, c:C.terra, a:'center', it:true}, lt, 3.4, .02);
+}
+
+// ---- 5 · MONTHLY ----------------------------------------------------------
+function sMonthly(lt){
+  bg(C.deep);
+  blob(900, 500, 600, C.teal, .18);
+  RT('Month by month', 80, 270, {s:104, w:900, c:C.cream, ls:-4}, lt, .2, .03);
+  M('MESSAGES SENT IN ' + DATA.year, 84, 340, {c:C.lime, s:26, al:eOut(P(lt, .5, .5))});
+
+  const x0 = 100, x1 = 1000, yb = 1340, yt = 640, mx = 7000;
+  const ga = eOut(P(lt, .4, .6));
+  [0, 2000, 4000, 6000].forEach(v => {
+    const y = yb - (v/mx)*(yb-yt);
+    ctx.save(); ctx.globalAlpha = ga*.25; ctx.strokeStyle = C.cream; ctx.setLineDash([6, 10]); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); ctx.restore();
+    M(v ? (v/1000) + 'K' : '0', x0 - 14, y + 8, {c:C.cream, s:20, a:'right', ls:0, al:ga*.5});
+  });
+  const n = 12, slot = (x1 - x0)/n, bw = slot*.66;
+  const peak = DATA.monthly.indexOf(Math.max(...DATA.monthly));
+  const tops = [];
+  'JFMAMJJASOND'.split('').forEach((m, i) => {
+    const q = eOut5(P(lt, .6 + i*.08, 1.0));
+    const val = DATA.monthly[i];
+    const h = (val/mx)*(yb-yt)*q;
+    const x = x0 + i*slot + (slot-bw)/2;
+    tops.push([x + bw/2, yb - (val/mx)*(yb-yt)]);
+    if (h > 0) rr(x, yb - h, bw, h, [14, 14, 4, 4], i === peak ? C.lime : 'rgba(200,245,96,.42)');
+    M(m, x + bw/2, yb + 46, {c:i === peak ? C.lime : C.cream, s:26, a:'center', ls:0, al:ga*(i === peak ? 1 : .6)});
+  });
+  // trend line drawn on top
+  const lp = eIO(P(lt, 1.8, 1.2));
+  if (lp > 0){
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, x0 + (x1-x0)*lp, H); ctx.clip();
+    ctx.strokeStyle = C.pink; ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath(); tops.forEach(([x, y], i) => i ? ctx.lineTo(x, y - 30) : ctx.moveTo(x, y - 30)); ctx.stroke();
+    tops.forEach(([x, y]) => { ctx.fillStyle = C.pink; ctx.beginPath(); ctx.arc(x, y - 30, 9, 0, Math.PI*2); ctx.fill(); });
+    ctx.restore();
+  }
+  // callout
+  const cq = eBack(P(lt, 2.6, .6));
+  if (cq > 0){
+    const [px, py] = tops[peak];
+    ctx.save(); ctx.strokeStyle = C.cream; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(px, py - 50); ctx.lineTo(px, py - 50 - 110*cq); ctx.stroke();
+    ctx.translate(px - 120, py - 220); ctx.scale(cq, cq);
+    rr(-260, -70, 420, 120, 26, C.pink);
+    T('OCT · ' + fmt(DATA.monthly[peak]), -50, 8, {s:50, w:900, c:C.ink, a:'center'});
+    M('YOUR BUSIEST MONTH', -50, 38, {c:C.ink, s:18, a:'center', al:.8});
+    ctx.restore();
+  }
+  const mult = (DATA.monthly[peak]/DATA.monthly[0]).toFixed(1);
+  RT(`October was ${mult}× your January.`, 540, 1580, {s:58, w:900, c:C.lime, a:'center', ls:-1}, lt, 3.2, .02);
+  T('You kept coming back for more.', 540, 1660, {s:36, w:500, c:C.cream, a:'center', al:.7*eOut(P(lt, 3.7, .6))});
+}
+
+// ---- 6 · LANGUAGES --------------------------------------------------------
+function sLanguages(lt){
+  bg(C.navy);
+  blob(200, 400, 500, C.lav, .15);
+  RT('Top languages', 540, 250, {s:100, w:900, c:C.cream, a:'center', ls:-3}, lt, .2, .03);
+  M(fmt(DATA.codeBlocks * eOut5(P(lt, .4, 2))) + ' CODE BLOCKS WRITTEN', 540, 320, {c:C.lime, s:26, a:'center', al:eOut(P(lt, .4, .5))});
+
+  const cx = 540, cy = 830, R = 300, th = 120;
+  const cols = [C.lime, C.pink, C.terra, C.lav, C.teal];
+  const sweep = eIO(P(lt, .5, 1.7));
+  let a0 = -Math.PI/2;
+  const gap = .03;
+  // track
+  ctx.save(); ctx.strokeStyle = 'rgba(240,238,230,.07)'; ctx.lineWidth = th;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.stroke(); ctx.restore();
+  const pop = eBack(P(lt, 2.3, .6));
+  DATA.languages.forEach(([name, pct], i) => {
+    const span = pct/100 * Math.PI*2;
+    const end = Math.min(a0 + span, -Math.PI/2 + sweep*Math.PI*2);
+    if (end > a0 + gap){
+      const off = i === 0 ? pop*24 : 0, mid = (a0 + a0 + span)/2;
+      ctx.save(); ctx.translate(Math.cos(mid)*off, Math.sin(mid)*off);
+      ctx.strokeStyle = cols[i]; ctx.lineWidth = th + (i === 0 ? pop*16 : 0);
+      ctx.beginPath(); ctx.arc(cx, cy, R, a0 + gap/2, end - gap/2); ctx.stroke(); ctx.restore();
+    }
+    a0 += span;
+  });
+  const cq = eOut5(P(lt, 2.0, .7));
+  T('Python', cx, cy - 10, {s:84, w:900, c:C.cream, a:'center', al:cq, ls:-2});
+  T('41%', cx, cy + 80, {s:64, w:900, c:C.lime, a:'center', al:cq});
+  M('YOUR #1', cx, cy - 110, {c:C.cream, s:22, a:'center', al:cq*.6});
+
+  DATA.languages.forEach(([name, pct], i) => {
+    const q = eOut5(P(lt, 1.5 + i*.15, .7));
+    if (q <= 0) return;
+    const y = 1290 + i*104, x = lerp(140, 100, q);
+    ctx.save(); ctx.globalAlpha = q;
+    rr(x, y - 36, 44, 44, 12, cols[i]);
+    T(name, x + 76, y, {s:48, w:800, c:C.cream});
+    rr(x + 420, y - 24, 380*(pct/41)*q, 20, 10, cols[i]);
+    T(pct + '%', 980, y, {s:44, w:900, c:cols[i], a:'right'});
+    ctx.restore();
+  });
+}
+
+// ---- 7 · STREAK -----------------------------------------------------------
+const HEAT = (() => {
+  const r = rng(99), v = new Array(365).fill(0);
+  for (let d = 0; d < 365; d++) v[d] = .2 + r()*.8;
+  // knock out inactive days outside the streak until active count matches
+  let off = 365 - DATA.activeDays, guard = 0;
+  while (off > 0 && guard++ < 5000){
+    const d = Math.floor(r()*365);
+    if (d >= DATA.streakStart - 1 && d <= DATA.streakStart + DATA.streak) continue;
+    if (v[d] > 0){ v[d] = 0; off--; }
+  }
+  v[DATA.streakStart - 1] = 0; v[DATA.streakStart + DATA.streak] = 0;
+  return v;
+})();
+function sStreak(lt){
+  bg(C.lime);
+  RT('Longest streak', 540, 270, {s:76, w:800, c:C.ink, a:'center'}, lt, .2, .025);
+  const v = DATA.streak * eOut5(P(lt, .4, 2.0));
+  ctx.save(); const s = 1 + .06*eElastic(P(lt, 2.4, 1)) - .06*(P(lt,2.4,1) > 0 ? 1 : 0);
+  ctx.translate(540, 700); ctx.scale(s, s);
+  T(fmt(v), 0, 0, {s:440, w:900, c:C.ink, a:'center', ls:-20});
+  ctx.restore();
+  RT('days in a row', 540, 820, {s:76, w:900, c:C.ink, a:'center', it:true, ls:-2}, lt, .7, .03);
+  M(DATA.streakLabel, 540, 890, {c:C.ink, s:28, a:'center', al:.65*eOut(P(lt, 1.0, .5))});
+
+  const cell = 31, gp = 5, step = cell + gp;
+  const x0 = (W - 27*step + gp)/2;
+  const blocks = [{start:0, len:181, wd:4, y:1010, lab:'JAN — JUN'}, {start:181, len:184, wd:3, y:1360, lab:'JUL — DEC'}];
+  const hl = P(lt, 2.6, .8);
+  blocks.forEach(b => {
+    M(b.lab, x0, b.y - 22, {c:C.ink, s:22, al:.6*eOut(P(lt, .8, .5))});
+    for (let i = 0; i < b.len; i++){
+      const d = b.start + i, slot = i + b.wd;
+      const col = Math.floor(slot/7), row = slot % 7;
+      const q = eBack(P(lt, .9 + d*.0045, .4));
+      if (q <= 0) continue;
+      const x = x0 + col*step, y = b.y + row*step;
+      const inStreak = d >= DATA.streakStart && d < DATA.streakStart + DATA.streak;
+      const val = HEAT[d];
+      let fill = val === 0 ? 'rgba(20,20,19,.09)' : `rgba(20,20,19,${.25 + .75*val})`;
+      ctx.save(); ctx.translate(x + cell/2, y + cell/2); ctx.scale(q, q);
+      rr(-cell/2, -cell/2, cell, cell, 7, fill);
+      if (inStreak && hl > 0){
+        const k = (d - DATA.streakStart)/DATA.streak;
+        const lit = clamp((hl*1.3 - k)*4);
+        if (lit > 0){ ctx.globalAlpha = lit; rr(-cell/2, -cell/2, cell, cell, 7, C.terra); }
+        const wave = Math.max(0, Math.sin((lt*3 - k*6)))*.35*lit;
+        if (wave > 0){ ctx.globalAlpha = wave; rr(-cell/2, -cell/2, cell, cell, 7, C.cream); }
+      }
+      ctx.restore();
+    }
+  });
+  const lg = eOut(P(lt, 3.0, .6));
+  ctx.save(); ctx.globalAlpha = lg;
+  rr(x0, 1660, 34, 34, 8, C.terra); M('THE STREAK', x0 + 50, 1688, {c:C.ink, s:22});
+  rr(x0 + 330, 1660, 34, 34, 8, 'rgba(20,20,19,.85)'); M('ACTIVE DAY', x0 + 380, 1688, {c:C.ink, s:22});
+  ctx.restore();
+  RT(`Active ${DATA.activeDays} of 365 days.`, 540, 1810, {s:58, w:900, c:C.ink, a:'center', ls:-1}, lt, 3.3, .02);
+}
+
+// ---- 8 · ARCHETYPE --------------------------------------------------------
+function sPersona(lt){
+  bg(C.terra);
+  blob(200 + 120*Math.sin(lt*.7), 400 + 80*Math.cos(lt*.6), 700, C.pink, .7);
+  blob(900 + 100*Math.cos(lt*.5), 1500 + 90*Math.sin(lt*.8), 800, C.sun, .55);
+  blob(800, 300, 400, C.lav, .45);
+
+  RT('Your Claude archetype is…', 540, 330, {s:60, w:800, c:C.ink, a:'center'}, lt, .2, .02);
+  const q = eBack(P(lt, .8, .9));
+  if (q > 0){
+    ctx.save(); ctx.translate(540, 990); ctx.rotate((1-q)*.25 - .03); ctx.scale(lerp(.6, 1, q), lerp(.6, 1, q));
+    ctx.globalAlpha = clamp(q*2);
+    ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 30;
+    rr(-450, -440, 900, 880, 56, C.ink); ctx.shadowColor = 'transparent';
+    spark(0, -280, 80, lt*.6, C.lime, () => 1, 12, 16);
+    M('THE', 0, -140, {c:C.cream, s:30, a:'center', ls:10, al:.7});
+    T(DATA.archetype[0], 0, -20, {s:150, w:900, c:C.cream, a:'center', ls:-6});
+    T(DATA.archetype[1], 0, 125, {s:150, w:900, c:C.lime, a:'center', ls:-6, it:true});
+    ctx.fillStyle = 'rgba(240,238,230,.2)'; ctx.fillRect(-340, 185, 680, 2);
+    T('You build big things after dark.', 0, 260, {s:38, w:600, c:C.cream, a:'center'});
+    T('64% of your coding chats began after 9 PM.', 0, 316, {s:32, w:500, c:C.cream, a:'center', al:.65});
+    ctx.restore();
+  }
+  const pills = [['Systems thinker', C.cream, C.ink], ['Refactor enthusiast', C.ink, C.lime], ['Always asks “why?”', C.lav, C.ink]];
+  const pos = [[270, 1560], [770, 1560], [540, 1700]];
+  pills.forEach(([lab, bgc, fg], i) => {
+    const pq = eBack(P(lt, 2.4 + i*.2, .55));
+    if (pq <= 0) return;
+    ctx.save(); ctx.font = F(800, 40); const w = ctx.measureText(lab).width + 80; ctx.restore();
+    ctx.save(); ctx.translate(...pos[i]); ctx.scale(pq, pq); ctx.rotate([-.04, .05, -.02][i]);
+    rr(-w/2, -44, w, 88, 44, bgc); T(lab, 0, 14, {s:40, w:800, c:fg, a:'center'});
+    ctx.restore();
+  });
+  M('ONLY 3% OF USERS SHARE YOUR ARCHETYPE', 540, 1850, {c:C.ink, s:24, a:'center', al:.75*eOut(P(lt, 3.3, .5))});
+}
+
+// ---- 9 · FUN STATS --------------------------------------------------------
+function sFun(lt){
+  bg(C.ink);
+  RT('The little things', 80, 250, {s:100, w:900, c:C.cream, ls:-4}, lt, .2, .03);
+  M('BY THE NUMBERS', 84, 320, {c:C.lime, s:26, al:eOut(P(lt, .5, .5))});
+  const cols = [C.terra, C.lime, C.lav, C.pink, C.teal, C.sun];
+  DATA.fun.forEach(([num, suf, label], i) => {
+    const q = eBack(P(lt, .6 + i*.17, .65));
+    if (q <= 0) return;
+    const c = i % 2, r = Math.floor(i/2);
+    const tw = 465, th = 410, x = 60 + c*(tw + 30), y = 390 + r*(th + 30);
+    ctx.save(); ctx.translate(x + tw/2, y + th/2);
+    ctx.rotate((1-q)*(c ? .2 : -.2)); ctx.scale(q, q);
+    rr(-tw/2, -th/2, tw, th, 40, cols[i]);
+    const cq = eOut5(P(lt, .8 + i*.17, 1.6));
+    const shown = suf ? (num*cq).toFixed(1) + suf : fmt(num*cq);
+    T(shown, -tw/2 + 40, -th/2 + 150, {s:128, w:900, c:C.ink, ls:-5});
+    label.split('\n').forEach((ln, k) => T(ln, -tw/2 + 42, th/2 - 100 + k*48, {s:40, w:700, c:C.ink}));
+    ctx.restore();
+  });
+  T('Claude says: you’re welcome. All 1,204 times.', 540, 1800, {s:36, w:600, c:C.cream, a:'center', al:.75*eOut(P(lt, 3.5, .6))});
+}
+
+// ---- 10 · OUTRO -----------------------------------------------------------
+function sOutro(lt, d){
+  bg(C.cream);
+  // scrolling stripe bands
+  const cols = [C.terra, C.lime, C.lav, C.pink, C.teal, C.sun, C.ink];
+  [[0, 1], [H - 120, -1]].forEach(([yy, dir]) => {
+    ctx.save(); ctx.beginPath(); ctx.rect(0, yy, W, 120); ctx.clip();
+    const off = (lt*120*dir) % (7*90);
+    for (let k = -14; k < 26; k++){
+      ctx.fillStyle = cols[((k % 7) + 7) % 7];
+      const x = k*90 + off;
+      ctx.beginPath(); ctx.moveTo(x, yy + 120); ctx.lineTo(x + 60, yy); ctx.lineTo(x + 150, yy); ctx.lineTo(x + 90, yy + 120); ctx.fill();
+    }
+    ctx.restore();
+  });
+
+  const cq = eOut5(P(lt, .2, .9));
+  ctx.save(); ctx.translate(0, (1-cq)*200); ctx.globalAlpha = cq;
+  rr(70, 220, 940, 1300, 56, C.ink);
+  spark(160, 330, 46, lt*.5, C.terra, () => 1, 12, 10);
+  T('Claude Wrapped', 230, 350, {s:70, w:900, c:C.cream, ls:-2});
+  T(String(DATA.year), 950, 350, {s:70, w:900, c:C.lime, a:'right', ls:-2});
+  ctx.fillStyle = 'rgba(240,238,230,.15)'; ctx.fillRect(130, 410, 820, 2);
+  ctx.restore();
+
+  const cells = [
+    ['MESSAGES', fmt(DATA.messages), C.lime], ['TOKENS', DATA.tokensM + 'M', C.lav],
+    ['HOURS', fmt(DATA.hours), C.pink], ['LONGEST STREAK', DATA.streak + ' days', C.sun],
+    ['TOP TOPIC', DATA.topics[0][0], C.teal], ['TOP LANGUAGE', DATA.languages[0][0], C.terra],
+    ['PEAK HOUR', '11 PM', C.cream], ['CODE BLOCKS', fmt(DATA.codeBlocks), C.cream],
+  ];
+  cells.forEach(([lab, val, col], i) => {
+    const q = eOut5(P(lt, .7 + i*.1, .7));
+    if (q <= 0) return;
+    const c = i % 2, r = Math.floor(i/2);
+    const x = 130 + c*430, y = 500 + r*185 + (1-q)*40;
+    ctx.save(); ctx.globalAlpha = q;
+    M(lab, x, y, {c:C.cream, s:22, al:.55});
+    T(val, x, y + 82, {s:72, w:900, c:col, ls:-2});
+    ctx.restore();
+  });
+  const aq = eOut5(P(lt, 1.6, .8));
+  ctx.save(); ctx.globalAlpha = aq;
+  rr(130, 1260 + (1-aq)*30, 820, 190, 32, C.terra);
+  M('ARCHETYPE', 180, 1320 + (1-aq)*30, {c:C.ink, s:22, al:.7});
+  T('The ' + DATA.archetype.join(' '), 180, 1405 + (1-aq)*30, {s:68, w:900, c:C.ink, ls:-2});
+  ctx.restore();
+
+  RT('Here’s to ' + (DATA.year + 1) + '.', 540, 1660, {s:110, w:900, c:C.ink, a:'center', ls:-4}, lt, 2.2, .035);
+  T('Thanks for building with Claude.', 540, 1745, {s:40, w:700, c:C.terra, a:'center', al:eOut(P(lt, 2.9, .6))});
+
+  // fade out
+  const fo = P(lt, d - .8, .8);
+  if (fo > 0){ ctx.fillStyle = `rgba(20,20,19,${eIO(fo)})`; ctx.fillRect(0, 0, W, H); }
+}
+
+// =========================================================== TIMELINE ====
+// Durations are multiples of 2 s = one bar at 120 BPM, so cuts land on the downbeat.
+const SCENES = [
+  {d:6, f:sIntro,     tr:null},
+  {d:6, f:sMessages,  tr:'circle', ac:C.lime},
+  {d:6, f:sTokens,    tr:'slash',  ac:C.ink},
+  {d:6, f:sHours,     tr:'blinds', ac:C.lime},
+  {d:8, f:sTopics,    tr:'rise',   ac:C.terra},
+  {d:6, f:sMonthly,   tr:'slash',  ac:C.lime},
+  {d:6, f:sLanguages, tr:'circle', ac:C.pink},
+  {d:6, f:sStreak,    tr:'blinds', ac:C.ink},
+  {d:6, f:sPersona,   tr:'rise',   ac:C.pink},
+  {d:6, f:sFun,       tr:'circle', ac:C.terra},
+  {d:8, f:sOutro,     tr:'slash',  ac:C.lime},
+];
+const DURATION = SCENES.reduce((a, s) => a + s.d, 0);
+const TR = .75;
+
+function clipShape(type, p){
+  ctx.beginPath();
+  if (type === 'circle'){
+    ctx.arc(W/2, H/2, p*1150, 0, Math.PI*2);
+  } else if (type === 'slash'){
+    const top = -700 + p*(W + 1400), bot = top - 700;
+    ctx.moveTo(-800, 0); ctx.lineTo(top, 0); ctx.lineTo(bot, H); ctx.lineTo(-800, H);
+  } else if (type === 'blinds'){
+    const n = 8, bh = H/n;
+    for (let i = 0; i < n; i++){
+      const q = clamp(p*1.5 - i*.06);
+      if (i % 2) ctx.rect(W - W*q, i*bh, W*q + 1, bh + 1); else ctx.rect(0, i*bh, W*q, bh + 1);
+    }
+  } else if (type === 'rise'){
+    const y = H - p*(H + 160);
+    ctx.moveTo(0, H); ctx.lineTo(0, y);
+    for (let x = 0; x <= W; x += 30) ctx.lineTo(x, y + Math.sin(x/120 + p*8)*70*(1-p) + 80*(1-p));
+    ctx.lineTo(W, H);
+  }
+  ctx.closePath();
+}
+
+function render(t){
+  t = clamp(t, 0, DURATION - 1e-6);
+  let acc = 0, i = 0;
+  while (i < SCENES.length - 1 && t >= acc + SCENES[i].d){ acc += SCENES[i].d; i++; }
+  const lt = t - acc, sc = SCENES[i];
+  ctx.save();
+  if (i > 0 && lt < TR){
+    const prev = SCENES[i-1];
+    // small zoom-push on outgoing scene
+    const k = eIO(lt/TR);
+    ctx.save(); ctx.translate(W/2, H/2); ctx.scale(1 + .06*k, 1 + .06*k); ctx.translate(-W/2, -H/2);
+    prev.f(lt + prev.d, prev.d); ctx.restore();
+    const p1 = eIO(clamp(lt/TR*1.35)), p2 = eIO(clamp((lt/TR - .22)*1.35));
+    ctx.save(); clipShape(sc.tr, p1); ctx.clip(); bg(sc.ac); ctx.restore();
+    if (p2 > 0){ ctx.save(); clipShape(sc.tr, p2); ctx.clip(); sc.f(lt, sc.d); ctx.restore(); }
+  } else {
+    sc.f(lt, sc.d);
+  }
+  ctx.restore();
+  drawGrain(t);
+}
+
+// ============================================================ PLAYBACK ====
+window.render = render;
+window.DURATION = DURATION;
+window.SCENE_TIMES = SCENES.reduce((a, s) => (a.push((a.at(-1) ?? 0) + s.d), a), []).slice(0, -1);
+
+const RENDER_MODE = new URLSearchParams(location.search).has('render');
+if (RENDER_MODE){
+  document.body.classList.add('render');
+  render(0);
+} else {
+  const audio = new Audio('music.wav');
+  let playing = false, t0 = 0, offset = 0;
+  const now = () => playing ? (performance.now() - t0)/1000 + offset : offset;
+  function loop(){
+    let t = now();
+    if (t >= DURATION){ playing = false; offset = 0; audio.pause(); t = 0; }
+    render(t);
+    requestAnimationFrame(loop);
+  }
+  function toggle(){
+    if (playing){ offset = now(); playing = false; audio.pause(); }
+    else { t0 = performance.now(); playing = true; audio.currentTime = offset; audio.play().catch(() => {}); }
+  }
+  cv.addEventListener('click', toggle);
+  addEventListener('keydown', e => {
+    if (e.key === ' ') { e.preventDefault(); toggle(); }
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft'){
+      offset = clamp(now() + (e.key === 'ArrowRight' ? 2 : -2), 0, DURATION - .01);
+      if (playing){ t0 = performance.now(); audio.currentTime = offset; }
+    }
+  });
+  loop();
+}
+</script>
+</body>
+</html>
