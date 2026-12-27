@@ -3,7 +3,7 @@ import type { Strings } from './strings';
 
 /** Text found in a raw error, and the message to show for it. */
 const KNOWN: Record<string, keyof Strings['errors']> = {
-  NO_CAR: 'noCar', NOT_REAL: 'notReal', UNCLEAR: 'unclear', SCAN_LIMIT: 'scanLimit',
+  NO_PLATE: 'noPlate', PLATE_NOT_FOUND: 'plateNotFound', SCAN_LIMIT: 'scanLimit',
   DUPLICATE_CAR: 'duplicate', SCAN_NOT_FOUND: 'scanUsed', BAD_PHOTO: 'badPhoto', SERVER_ERROR: 'server',
   SIGNED_OUT: 'signedOut', USER_NOT_FOUND: 'userNotFound', THATS_YOU: 'thatsYou', BAD_CODE: 'badCode',
   NOT_ALLOWED: 'notAllowed', profiles_username_key: 'usernameTaken', profiles_username_check: 'usernameRules',

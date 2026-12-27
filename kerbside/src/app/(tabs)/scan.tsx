@@ -5,13 +5,13 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-native';
-import { CarSheet } from '@/components/cars';
+import { CarPhoto, CarSheet } from '@/components/cars';
 import { NumberPlate, PlateInput } from '@/components/plate';
 import { Reveal, ScanningPhoto } from '@/components/reveal';
 import { Button, ErrorText, Notice, Page, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
 import { language, ltr, t } from '@/lib/i18n';
-import { isFullPlate, lookupPlate, type PlateRecord } from '@/lib/registry';
+import { isFullPlate, localName, lookupPlate, readPlates, type PlateRecord } from '@/lib/registry';
 import { useMyId } from '@/lib/session';
 import { color } from '@/lib/theme';
 
@@ -32,13 +32,13 @@ async function prepare(asset: ImagePicker.ImagePickerAsset) {
 function RecordCard({ record }: { record: PlateRecord }) {
   const today = new Date().toISOString().slice(0, 10);
   const date = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(language === 'he' ? 'he-IL' : 'en-GB');
-  const details = [record.trim && ltr(record.trim), record.colour, record.fuel].filter(Boolean).join(', ');
+  const details = [record.trim && ltr(record.trim), record.colour && localName(record.colour), record.fuel && localName(record.fuel)].filter(Boolean).join(', ');
   return (
     <View style={styles.record}>
       <NumberPlate plate={record.plate} />
       <View>
-        <Txt muted>{record.year} {record.maker}</Txt>
-        <Txt v="title">{ltr(record.model)}</Txt>
+        <Txt muted>{ltr(`${record.car.year} ${record.car.brand}`)}</Txt>
+        <Txt v="title">{ltr(record.car.model)}</Txt>
       </View>
       {details ? <Txt>{details}</Txt> : null}
       {record.testUntil ? (
@@ -54,7 +54,7 @@ function RecordCard({ record }: { record: PlateRecord }) {
 export default function ScanScreen() {
   const myId = useMyId();
   const cache = useQueryClient();
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [asset, setAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [cameraBlocked, setCameraBlocked] = useState(false);
   const [plate, setPlate] = useState('');
 
@@ -63,13 +63,18 @@ export default function ScanScreen() {
   const search = () => { if (isFullPlate(plate)) lookup.mutate(plate); };
 
   const identify = useMutation({
-    mutationFn: async (asset: ImagePicker.ImagePickerAsset) => {
+    mutationFn: async ({ asset, typed }: { asset: ImagePicker.ImagePickerAsset; typed: string | null }) => {
       const ready = await prepare(asset);
-      setPhoto(ready.uri);
-      return api.identify(myId, ready, record ?? null);
+      if (typed) return api.identify(myId, ready, typed);
+      // A photo can hold several plate-like numbers; the right one is on a real car.
+      for (const seen of await readPlates(asset.uri)) {
+        if (await lookupPlate(seen)) return api.identify(myId, ready, seen);
+      }
+      throw new Error('NO_PLATE');
     },
   });
-  const reset = () => { identify.reset(); collect.reset(); setPhoto(null); };
+  const photo = asset?.uri ?? null;
+  const reset = () => { identify.reset(); collect.reset(); setAsset(null); };
   const clearPlate = () => { setPlate(''); lookup.reset(); };
   const collect = useMutation({
     mutationFn: api.collect,
@@ -93,8 +98,8 @@ export default function ScanScreen() {
       : await ImagePicker.launchImageLibraryAsync(options);
     if (picked.canceled) return;
     reset();
-    setPhoto(picked.assets[0].uri);
-    identify.mutate(picked.assets[0]);
+    setAsset(picked.assets[0]);
+    identify.mutate({ asset: picked.assets[0], typed: record?.plate ?? null });
   }
 
   const scan = identify.data;
@@ -118,6 +123,12 @@ export default function ScanScreen() {
           )}
           <ErrorText error={collect.error} />
           <CarSheet car={scan.car} plate={scan.plate} />
+          <Button label={t.scan.wrongCar} disabled={collect.isPending} onPress={() => {
+            api.discard(scan).catch(() => {});
+            setPlate(scan.plate);
+            identify.reset();
+            collect.reset();
+          }} />
           <Button label={t.scan.discard} disabled={collect.isPending} onPress={discard} />
         </Reveal>
       </Page>
@@ -137,10 +148,25 @@ export default function ScanScreen() {
     );
   }
 
+  // The plate wasn't readable, or it was the wrong one.
+  if (asset) {
+    const find = () => { if (isFullPlate(plate)) identify.mutate({ asset, typed: plate }); };
+    return (
+      <Page top>
+        <Txt v="title">{t.scan.title}</Txt>
+        <View style={{ height: 260, borderRadius: 16, overflow: 'hidden' }}><CarPhoto uri={asset.uri} label={t.scan.yourPhoto} /></View>
+        <ErrorText error={identify.error} />
+        <Txt v="heading">{t.scan.typePlate}</Txt>
+        <PlateInput label={t.scan.typePlate} value={plate} onChange={setPlate} onSubmit={find} />
+        <Button kind="primary" icon="search" label={t.scan.find} disabled={!isFullPlate(plate)} onPress={find} />
+        <Button label={t.scan.otherPhoto} onPress={() => { reset(); clearPlate(); }} />
+      </Page>
+    );
+  }
+
   return (
     <Page top>
       <Txt v="title">{t.scan.title}</Txt>
-      <ErrorText error={identify.error} />
       <Pressable accessibilityRole="button" accessibilityLabel={t.scan.take} onPress={() => pick('camera')}
         style={({ pressed }) => [styles.finder, { opacity: pressed ? 0.75 : 1 }]}>
         {([[0, 0], [0, 1], [1, 0], [1, 1]] as const).map(([bottom, end]) => (

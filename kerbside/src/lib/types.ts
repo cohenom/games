@@ -1,4 +1,4 @@
-import type { PlateRecord } from './registry';
+import type { CarFacts as RegisterFacts } from '../../supabase/functions/_shared/register';
 
 export const CATEGORIES = [
   'hypercar', 'supercar', 'sports', 'muscle', 'luxury', 'classic',
@@ -9,25 +9,7 @@ export type Category = (typeof CATEGORIES)[number];
 export const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'] as const;
 export type Rarity = (typeof RARITIES)[number];
 
-export type CarFacts = {
-  brand: string;
-  model: string;
-  generation: string | null;
-  year: number;
-  year_from: number;
-  year_to: number;
-  categories: Category[];
-  value_ils: number;
-  value_low_ils: number;
-  value_high_ils: number;
-  units_produced: number;
-  horsepower: number | null;
-  top_speed_kmh: number | null;
-  fun_fact: string | null;
-  fun_fact_he: string | null;
-  confidence: 'low' | 'medium' | 'high';
-  source: 'photo' | 'registry';
-};
+export type CarFacts = Omit<RegisterFacts, 'categories'> & { categories: Category[] };
 
 export type Car = CarFacts & {
   id: string;
@@ -42,7 +24,7 @@ export type Scan = {
   scanId: string;
   car: CarFacts;
   rarity: Rarity;
-  plate: string | null;
+  plate: string;
   /** The car already in your garage that this one would duplicate. */
   duplicateOf: string | null;
   photoPath: string;
@@ -98,8 +80,8 @@ export type Api = {
   listCars(ownerId: string): Promise<Car[]>;
   getCar(id: string): Promise<{ car: Car; plate: string | null } | null>;
   deleteCar(car: Car): Promise<void>;
-  /** `typed` is the record of a plate the person looked up first. `base64` is a resized JPEG; `uri` is the same picture for display. */
-  identify(userId: string, photo: { uri: string; base64: string }, typed: PlateRecord | null): Promise<Scan>;
+  /** Looks the plate up and keeps the photo. `base64` is a resized JPEG; `uri` is the same picture for display. */
+  identify(userId: string, photo: { uri: string; base64: string }, plate: string): Promise<Scan>;
   collect(scan: Scan): Promise<string>;
   discard(scan: Scan): Promise<void>;
 

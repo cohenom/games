@@ -153,12 +153,6 @@ const Stat = ({ name, value }: { name: string; value: string }) => (
 );
 
 export function CarSheet({ car, plate }: { car: CarFacts; plate?: string | null }) {
-  const rows: [string, string][] = [
-    ...(car.generation ? [[t.car.generation, ltr(`${car.generation}, ${car.year_from}–${car.year_to}`)] as [string, string]] : []),
-    [t.car.sections, car.categories.map((k) => t.categories[k]).join(', ')],
-    [t.car.source, car.source === 'registry' ? t.car.fromRegistry : t.car.fromPhoto[car.confidence]],
-  ];
-  const fact = language === 'he' ? car.fun_fact_he ?? car.fun_fact : car.fun_fact;
   return (
     <View style={{ gap: 18 }}>
       <View style={{ alignItems: 'flex-start' }}>
@@ -166,25 +160,17 @@ export function CarSheet({ car, plate }: { car: CarFacts; plate?: string | null 
         <Txt muted>{t.car.rangeValue(money(car.value_low_ils), money(car.value_high_ils))}</Txt>
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Stat name={t.car.built} value={count(car.units_produced)} />
+        <Stat name={t.car.onRoad} value={count(car.on_road)} />
         {car.horsepower ? <Stat name={t.car.hp} value={count(car.horsepower)} /> : null}
-        {car.top_speed_kmh ? <Stat name={t.car.kmh} value={String(car.top_speed_kmh)} /> : null}
+        {car.new_price_ils ? <Stat name={t.car.whenNew} value={money(car.new_price_ils)} /> : null}
       </View>
-      {fact ? <Txt>{fact}</Txt> : null}
+      <Txt>{car.categories.map((k) => t.categories[k]).join(', ')}</Txt>
       {plate ? (
         <View style={{ gap: 6 }}>
           <NumberPlate plate={plate} size={32} />
           <Txt v="small" muted>{t.car.platePrivate}</Txt>
         </View>
       ) : null}
-      <View>
-        {rows.map(([name, value]) => (
-          <View key={name} style={styles.row}>
-            <Txt muted>{name}</Txt>
-            <Txt style={{ flexShrink: 1 }}>{value}</Txt>
-          </View>
-        ))}
-      </View>
       <Txt v="small" muted>{t.car.estimate}</Txt>
     </View>
   );
@@ -200,5 +186,4 @@ const styles = StyleSheet.create({
   rarities: { flexDirection: 'row', marginHorizontal: -4 },
   rarity: { flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 10, paddingVertical: 4, paddingHorizontal: 2 },
   stat: { flex: 1, backgroundColor: color.panel, borderRadius: 12, padding: 12 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', gap: 20, paddingVertical: 11, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
 });

@@ -19,9 +19,9 @@ declare s uuid;
 begin
   s := public.begin_scan(pg_temp.u(owner), pg_temp.u(owner) || '/' || gen_random_uuid() || '.jpg', 100);
   update public.scans set plate = scan.plate, result = jsonb_build_object('brand', brand, 'model', model,
-    'generation', null, 'year', y, 'year_from', y0, 'year_to', y1, 'categories', array['sports'],
-    'value_ils', val, 'value_low_ils', val, 'value_high_ils', val, 'units_produced', units,
-    'horsepower', hp, 'top_speed_kmh', null, 'fun_fact', 'fact', 'fun_fact_he', 'עובדה', 'confidence', 'high', 'source', 'photo') where id = s;
+    'year', y, 'year_from', y0, 'year_to', y1, 'categories', array['sports'],
+    'value_ils', val, 'value_low_ils', val, 'value_high_ils', val, 'on_road', units, 'new_price_ils', val,
+    'horsepower', hp) where id = s;
   return s;
 end $$;
 
@@ -35,16 +35,16 @@ select pg_temp.fails($$insert into public.profiles values (pg_temp.u(1), 'evil',
 
 -- Duplicates
 select pg_temp.act(1);
-select public.collect_scan(pg_temp.scan(1, 'Porsche', '911 GT3', 2022, 2021, 2024, 200000, 9000, 'AAA111', 500));
+select public.collect_scan(pg_temp.scan(1, 'Porsche', '911 GT3', 2022, 2021, 2024, 200000, 90, 'AAA111', 500));
 select pg_temp.fails($$select public.collect_scan(pg_temp.scan(1, 'PORSCHE', '911-GT3', 2023, 2022, 2025, 1, 1))$$, 'DUPLICATE_CAR', 'same car, different spelling and year guess, is refused');
 select pg_temp.fails($$select public.collect_scan(pg_temp.scan(1, 'Fiat', '500', 2010, 2007, 2024, 1, 1000000, 'AAA111'))$$, 'DUPLICATE_CAR', 'same plate is refused');
 select pg_temp.ok((select count(*) from public.cars) = 1, 'a refused plate leaves no half-saved car');
-select public.collect_scan(pg_temp.scan(1, 'Porsche', '911 GT3', 2015, 2013, 2019, 130000, 12000));
+select public.collect_scan(pg_temp.scan(1, 'Porsche', '911 GT3', 2015, 2013, 2019, 130000, 120));
 select pg_temp.ok((select count(*) from public.cars) = 2, 'an older generation counts as a different car');
-select pg_temp.ok((select bool_and(rarity = 'epic') from public.cars), 'rarity follows production numbers');
+select pg_temp.ok((select bool_and(rarity = 'epic') from public.cars), 'rarity follows the number on the road');
 select pg_temp.fails($$select public.collect_scan(pg_temp.scan(2, 'Fiat', '500', 2010, 2007, 2024, 1, 1000000))$$, 'SCAN_NOT_FOUND', 'cannot collect someone else''s scan');
 
-select pg_temp.ok((select bool_and(fun_fact_he = 'עובדה') from public.cars), 'the Hebrew fact is saved');
+select pg_temp.ok((select bool_and(new_price_ils = value_ils) from public.cars), 'the price when new is saved');
 
 -- Forging
 select pg_temp.fails($$insert into public.cars (owner_id) values (pg_temp.u(1))$$, 'permission denied', 'cannot insert a car directly');
@@ -77,13 +77,13 @@ select public.create_group('Crew') as g \gset
 select public.add_group_member(:'g', pg_temp.u(1));
 select pg_temp.fails(format('select public.add_group_member(%L, pg_temp.u(3))', :'g'), 'NOT_ALLOWED', 'cannot add a non-friend');
 select invite_code as code from public.list_groups() \gset
-select public.collect_scan(pg_temp.scan(2, 'Ferrari', 'F40', 1990, 1987, 1992, 2500000, 1311, null, 471));
+select public.collect_scan(pg_temp.scan(2, 'Ferrari', 'F40', 1990, 1987, 1992, 2500000, 13, null, 471));
 select pg_temp.act(3);
 select pg_temp.fails(format('select * from public.group_leaderboard(%L, ''rarest'')', :'g'), 'NOT_ALLOWED', 'outsiders cannot read a leaderboard');
 select pg_temp.fails($$select public.join_group('NOPE')$$, 'BAD_CODE', 'bad invite code');
 select public.join_group(lower(:'code'));
 select pg_temp.ok((select array_agg(username order by rank nulls last) = '{bob,ann,cat}' and max(rank) = 2 from public.group_leaderboard(:'g', 'garage_value')), 'garage value ranking, empty garage last and unranked');
-select pg_temp.ok((select car_name = '1990 Ferrari F40' and score = 1311 from public.group_leaderboard(:'g', 'rarest') where rank = 1), 'rarest = fewest built');
+select pg_temp.ok((select car_name = '1990 Ferrari F40' and score = 13 from public.group_leaderboard(:'g', 'rarest') where rank = 1), 'rarest = fewest on the road');
 select pg_temp.ok((select username = 'ann' and score = 500 from public.group_leaderboard(:'g', 'most_powerful') where rank = 1), 'most powerful');
 select pg_temp.ok((select username = 'ann' and score = 2 from public.group_leaderboard(:'g', 'most_cars') where rank = 1), 'most cars');
 select pg_temp.ok((select username = 'bob' and score = 1990 from public.group_leaderboard(:'g', 'oldest') where rank = 1), 'oldest');

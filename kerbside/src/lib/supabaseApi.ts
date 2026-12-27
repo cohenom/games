@@ -98,13 +98,13 @@ export function createSupabaseApi(url: string, key: string): Api {
       if (error) throw error;
       await photos.remove([car.photo_path]);
     },
-    async identify(userId, photo, typed) {
+    async identify(userId, photo, plate) {
       const bytes = Uint8Array.from(atob(photo.base64), (c) => c.charCodeAt(0));
       const photoPath = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.jpg`;
       const { error } = await photos.upload(photoPath, bytes.buffer, { contentType: 'image/jpeg' });
       if (error) throw error;
       try {
-        return { ...(await call<Omit<Scan, 'photoPath'>>('identify-car', { photoPath, plate: typed?.plate })), photoPath };
+        return { ...(await call<Omit<Scan, 'photoPath'>>('identify-car', { photoPath, plate })), photoPath };
       } catch (e) {
         photos.remove([photoPath]).catch(() => {});
         throw e;

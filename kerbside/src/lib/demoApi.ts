@@ -1,42 +1,34 @@
 import { demoPhotos } from './demoPhotos';
-import type { Api, Car, CarFacts, Category, Friend, Group, Metric, Person, Rarity, Scan, Standing } from './types';
+import { lookupPlate, rarityFor } from '../../supabase/functions/_shared/register';
+import type { Api, Car, CarFacts, Category, Friend, Group, Metric, Person, Scan, Standing } from './types';
 
 /**
  * In-memory stand-in used when no backend is configured, so the app can be tried
- * straight away. Nothing is recognised here: each scan returns the next sample car.
+ * straight away. Plate lookups are real; the garages, friends and groups are made up.
  */
 
 const ME = 'me';
 
-export const rarityFor = (units: number): Rarity =>
-  units >= 500_000 ? 'common' : units >= 100_000 ? 'uncommon' : units >= 20_000 ? 'rare'
-  : units >= 3_000 ? 'epic' : units >= 300 ? 'legendary' : 'mythic';
-
 const sample = (
-  brand: string, model: string, generation: string | null, year: number, span: [number, number],
-  categories: Category[], value: number, units: number, horsepower: number, top_speed_kmh: number, fact: [string, string] | null = null,
+  brand: string, model: string, year: number, categories: Category[],
+  value: number, newPrice: number | null, on_road: number, horsepower: number,
 ): CarFacts => ({
-  brand, model, generation, year, year_from: span[0], year_to: span[1], categories,
-  value_ils: value, value_low_ils: Math.round(value * 0.88), value_high_ils: Math.round(value * 1.15),
-  units_produced: units, horsepower, top_speed_kmh,
-  fun_fact: fact?.[0] ?? null, fun_fact_he: fact?.[1] ?? null, confidence: 'high', source: 'photo',
+  brand, model, year, year_from: year - 2, year_to: year + 2, categories,
+  value_ils: value, value_low_ils: Math.round(value * 0.85), value_high_ils: Math.round(value * 1.15),
+  new_price_ils: newPrice, on_road, horsepower,
 });
 
 // Sample figures are rough and only for the demo.
 const S = {
-  gt3: sample('Porsche', '911 GT3', '991', 2014, [2013, 2019], ['sports', 'supercar'], 950_000, 9_000, 475, 315, ['Its flat-six revs to 9,000 rpm.', 'מנוע הבוקסר שלו מגיע ל־9,000 סל״ד.']),
-  golf: sample('Volkswagen', 'Golf GTI', 'Mk5', 2007, [2004, 2009], ['sports', 'normal'], 38_000, 400_000, 200, 235),
-  yaris: sample('Toyota', 'Yaris', 'XP90', 2007, [2005, 2013], ['normal'], 18_000, 1_200_000, 106, 175),
-  etype: sample('Jaguar', 'E-Type', 'Series 1', 1967, [1961, 1968], ['classic', 'sports'], 620_000, 38_000, 265, 241),
-  f40: sample('Ferrari', 'F40', null, 1990, [1987, 1992], ['supercar', 'classic'], 11_500_000, 1_311, 471, 324, ['The last Ferrari approved by Enzo Ferrari himself.', 'הפרארי האחרונה שאנצו פרארי אישר בעצמו.']),
-  veyron: sample('Bugatti', 'Veyron', null, 2008, [2005, 2015], ['hypercar'], 8_500_000, 450, 1001, 407),
-  ghost: sample('Rolls-Royce', 'Ghost', 'First generation', 2011, [2009, 2020], ['luxury'], 850_000, 15_000, 563, 250),
-  mustang: sample('Ford', 'Shelby GT500', 'S197', 2014, [2010, 2014], ['muscle', 'sports'], 340_000, 22_000, 662, 320),
-  defender: sample('Land Rover', 'Defender', null, 2012, [1990, 2016], ['offroad', 'suv'], 260_000, 300_000, 122, 145),
-  mazda3: sample('Mazda', 'Mazda 3', 'BM', 2014, [2013, 2018], ['normal'], 48_000, 1_500_000, 120, 195),
-  aventador: sample('Lamborghini', 'Aventador', null, 2013, [2011, 2022], ['supercar'], 2_200_000, 11_000, 700, 350),
-  civic: sample('Honda', 'Civic Si', 'Eighth generation', 2006, [2006, 2011], ['sports', 'normal'], 32_000, 120_000, 197, 215),
-  tesla: sample('Tesla', 'Model S', null, 2014, [2012, 2026], ['electric', 'luxury'], 110_000, 400_000, 380, 210),
+  gt3: sample('Porsche', '911 GT3', 2014, ['supercar', 'sports'], 690_000, 1_400_000, 37, 475),
+  golf: sample('Volkswagen', 'Golf GTI', 2007, ['sports'], 23_000, 195_000, 390, 200),
+  yaris: sample('Toyota', 'Yaris', 2007, ['normal'], 12_000, 98_000, 94_000, 106),
+  etype: sample('Jaguar', 'E-Type', 1967, ['classic', 'sports'], 420_000, null, 2, 265),
+  veyron: sample('Bugatti', 'Veyron', 2008, ['hypercar'], 5_200_000, null, 1, 1001),
+  ghost: sample('Rolls-Royce', 'Ghost', 2011, ['luxury'], 900_000, 3_900_000, 4, 563),
+  mustang: sample('Ford', 'Shelby GT500', 2014, ['muscle', 'sports'], 290_000, null, 3, 662),
+  civic: sample('Honda', 'Civic', 2006, ['normal'], 11_000, 121_000, 43_000, 140),
+  tesla: sample('Tesla', 'Model S', 2014, ['electric', 'luxury'], 110_000, 480_000, 264, 380),
 };
 
 export function createDemoApi(): Api {
@@ -44,7 +36,7 @@ export function createDemoApi(): Api {
   const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
   const make = (owner_id: string, facts: CarFacts, days: number, photo: string | null = null): Car => ({
     ...facts, id: `car${++serial}`, owner_id, photo_path: '', photo_url: photo ?? demoPhotos[facts.model] ?? null,
-    rarity: rarityFor(facts.units_produced), created_at: daysAgo(days),
+    rarity: rarityFor(facts.on_road), created_at: daysAgo(days),
   });
 
   let signedIn = true;
@@ -65,8 +57,6 @@ export function createDemoApi(): Api {
   let groups: (Omit<Group, 'member_count'> & { members: string[] })[] = [
     { id: 'g1', name: 'Sunday Spotters', invite_code: 'DEMO123456', owner_id: ME, members: [ME, 'noa', 'sam'] },
   ];
-  const upcoming = [S.f40, S.aventador, S.gt3, S.defender, S.civic];
-  let next = 0;
   let blocked: string[] = [];
 
   const person = (id: string): Person | null => {
@@ -85,7 +75,7 @@ export function createDemoApi(): Api {
 
   const score: Record<Exclude<Metric, 'garage_value' | 'most_cars'>, (c: Car) => number | null> = {
     top_value: (c) => c.value_ils,
-    rarest: (c) => c.units_produced,
+    rarest: (c) => c.on_road,
     most_powerful: (c) => c.horsepower,
     oldest: (c) => c.year,
   };
@@ -110,24 +100,19 @@ export function createDemoApi(): Api {
       return car ? { car, plate: plateOf.get(id) ?? null } : null;
     },
     async deleteCar(car) { cars = cars.filter((c) => c.id !== car.id); },
-    async identify(_userId, photo, typed) {
-      await wait(2600);
-      // A looked-up plate is real, so show the matching sample car when there is one.
-      const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const match = typed && Object.values(S).find((c) => plain(typed.model).includes(plain(c.model)));
-      const facts = match ? { ...match, year: typed.year, source: 'registry' as const } : upcoming[next++ % upcoming.length];
+    async identify(_userId, photo, plate) {
+      const [record] = await Promise.all([lookupPlate(plate), wait(1500)]);
+      if (!record) throw new Error('PLATE_NOT_FOUND');
+      const car = record.car as CarFacts;
       const scanId = `scan${++serial}`;
       photoOf.set(scanId, photo.uri);
-      return {
-        scanId, car: facts, rarity: rarityFor(facts.units_produced), plate: match ? typed.plate : null,
-        duplicateOf: twin(facts)?.id ?? null, photoPath: '',
-      };
+      return { scanId, car, rarity: rarityFor(car.on_road), plate, duplicateOf: twin(car)?.id ?? null, photoPath: '' };
     },
     async collect(scan: Scan) {
       if (twin(scan.car)) throw new Error('DUPLICATE_CAR');
       const car = make(ME, scan.car, 0, photoOf.get(scan.scanId) ?? null);
       cars.push(car);
-      if (scan.plate) plateOf.set(car.id, scan.plate);
+      plateOf.set(car.id, scan.plate);
       return car.id;
     },
     async discard() {},

@@ -15,7 +15,7 @@ import type { Metric } from '@/lib/types';
 const SHOW: Record<Metric, (score: number) => string> = {
   garage_value: money,
   top_value: money,
-  rarest: (n) => t.contests.built(count(n)),
+  rarest: (n) => t.contests.onRoad(count(n)),
   most_cars: (n) => t.common.cars(n),
   most_powerful: (n) => t.contests.hp(count(n)),
   oldest: String,
