@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "Kerbside",
+    "slug": "kerbside",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.kerbside.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#FFC800",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.kerbside.app"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single"
+    },
+    "scheme": "kerbside",
+    "backgroundColor": "#16181D",
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "backgroundColor": "#16181D"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Kerbside uses the camera to photograph and identify cars.",
+          "photosPermission": "Kerbside opens your photos so you can add a car picture.",
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}

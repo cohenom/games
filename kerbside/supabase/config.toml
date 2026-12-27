@@ -1,0 +1,7 @@
+project_id = "kerbside"
+
+[functions.identify-car]
+import_map = "./functions/deno.json"
+
+[functions.delete-account]
+import_map = "./functions/deno.json"

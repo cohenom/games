@@ -1,0 +1,56 @@
+# Kerbside
+
+Photograph a car and the app tells you the brand, model, year, estimated market value and
+rarity, then adds it to your garage. Compare garages with friends and compete in groups.
+One codebase for iPhone and Android (Expo / React Native), with a Supabase backend.
+
+## Try it now (demo mode)
+
+```sh
+npm install
+npx expo start
+```
+
+Open it on a phone with Expo Go, or press `w` for the browser. Without a `.env` the app uses
+sample data: scans return sample cars and nothing is saved.
+
+## Make it real
+
+1. Create a project at supabase.com, then from this folder:
+   ```sh
+   npx supabase login
+   npx supabase link --project-ref YOUR_PROJECT_REF
+   npx supabase db push
+   npx supabase secrets set ANTHROPIC_API_KEY=...
+   npx supabase functions deploy
+   ```
+   Get the key from platform.claude.com. Never put it in `.env`: that file is built into the app.
+2. Copy `.env.example` to `.env` and fill in the project URL and publishable (anon) key.
+3. Restart `npx expo start`.
+
+Optional secrets: `DVLA_API_KEY` (UK plates), `DAILY_SCAN_LIMIT` (default 30 per person),
+`ANTHROPIC_MODEL` (default `claude-opus-5-6`).
+
+For the app stores: `npx eas-cli@latest build`, with your own bundle id in `app.json`.
+
+## How things work
+
+- **Scanning.** The `identify-car` function sends the photo to Claude. If a plate is readable and
+  its country has a lookup, Claude looks again with the official record in hand.
+- **Plate lookups.** Israel and the Netherlands (open data, no key) and the UK (key needed; make
+  and year only). Add countries in `supabase/functions/_shared/plates.ts`.
+- **Same car twice.** Refused when the plate matches, or when brand and model match and the
+  production years overlap. A different generation or variant is a new car.
+- **Rarity** comes from the estimated number built: Common 500,000+, Uncommon 100,000+,
+  Rare 20,000+, Epic 3,000+, Legendary 300+, Mythic below that.
+- **Fair competitions.** Cars can only be created from a server-side scan, so values can't be faked.
+- **Privacy.** Garages and photos are visible to friends and fellow group members only. The plate
+  text is visible only to you, but a plate in the photo itself is not blurred.
+
+## Checks
+
+```sh
+npm run typecheck
+npm run test:db          # needs Postgres installed locally
+npm run test:functions   # needs Deno
+```
