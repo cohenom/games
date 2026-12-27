@@ -15,13 +15,14 @@ export type CarFacts = {
   year_from: number;
   year_to: number;
   categories: Category[];
-  value_usd: number;
-  value_low_usd: number;
-  value_high_usd: number;
+  value_ils: number;
+  value_low_ils: number;
+  value_high_ils: number;
   units_produced: number;
   horsepower: number | null;
   top_speed_kmh: number | null;
   fun_fact: string | null;
+  fun_fact_he: string | null;
   confidence: 'low' | 'medium' | 'high';
   source: 'photo' | 'registry';
 };

@@ -20,8 +20,8 @@ begin
   s := public.begin_scan(pg_temp.u(owner), pg_temp.u(owner) || '/' || gen_random_uuid() || '.jpg', 100);
   update public.scans set plate = scan.plate, result = jsonb_build_object('brand', brand, 'model', model,
     'generation', null, 'year', y, 'year_from', y0, 'year_to', y1, 'categories', array['sports'],
-    'value_usd', val, 'value_low_usd', val, 'value_high_usd', val, 'units_produced', units,
-    'horsepower', hp, 'top_speed_kmh', null, 'fun_fact', null, 'confidence', 'high', 'source', 'photo') where id = s;
+    'value_ils', val, 'value_low_ils', val, 'value_high_ils', val, 'units_produced', units,
+    'horsepower', hp, 'top_speed_kmh', null, 'fun_fact', 'fact', 'fun_fact_he', 'עובדה', 'confidence', 'high', 'source', 'photo') where id = s;
   return s;
 end $$;
 
@@ -44,9 +44,11 @@ select pg_temp.ok((select count(*) from public.cars) = 2, 'an older generation c
 select pg_temp.ok((select bool_and(rarity = 'epic') from public.cars), 'rarity follows production numbers');
 select pg_temp.fails($$select public.collect_scan(pg_temp.scan(2, 'Fiat', '500', 2010, 2007, 2024, 1, 1000000))$$, 'SCAN_NOT_FOUND', 'cannot collect someone else''s scan');
 
+select pg_temp.ok((select bool_and(fun_fact_he = 'עובדה') from public.cars), 'the Hebrew fact is saved');
+
 -- Forging
 select pg_temp.fails($$insert into public.cars (owner_id) values (pg_temp.u(1))$$, 'permission denied', 'cannot insert a car directly');
-select pg_temp.fails($$update public.cars set value_usd = 999999999$$, 'permission denied', 'cannot edit a value');
+select pg_temp.fails($$update public.cars set value_ils = 999999999$$, 'permission denied', 'cannot edit a value');
 select pg_temp.fails($$select public.begin_scan(pg_temp.u(1), 'x', 1)$$, 'permission denied', 'cannot call server-only functions');
 select pg_temp.fails($$select * from public.scans$$, 'permission denied', 'cannot read scans');
 

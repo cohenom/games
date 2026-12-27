@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Kerbside משתמשת במצלמה כדי לצלם ולזהות רכבים.",
+    "NSPhotoLibraryUsageDescription": "Kerbside פותחת את התמונות שלכם כדי שתוכלו להוסיף תמונה של רכב."
+  }
+}

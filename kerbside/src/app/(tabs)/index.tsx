@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { CarGrid, GarageHeader } from '@/components/cars';
 import { Button, Notice, Page, Pending, Txt } from '@/components/ui';
 import { api, isDemo } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 
 export default function Garage() {
@@ -13,17 +14,17 @@ export default function Garage() {
   return (
     <Page top refresh={{ busy: cars.isRefetching, run: cars.refetch }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Txt v="title">My garage</Txt>
-        <Button compact label="Account" icon="person-circle-outline" onPress={() => router.push('/account')} />
+        <Txt v="title">{t.garage.title}</Txt>
+        <Button compact label={t.account.title} icon="person-circle-outline" onPress={() => router.push('/account')} />
       </View>
-      {isDemo ? <Txt v="small" muted>Demo mode: sample cars and people. Nothing is saved or recognised for real.</Txt> : null}
+      {isDemo ? <Txt v="small" muted>{t.garage.demo}</Txt> : null}
       {!cars.data ? <Pending query={cars} /> : (
         <>
           <GarageHeader person={me} cars={cars.data} />
           {cars.data.length ? <CarGrid cars={cars.data} /> : (
-            <Notice title="Your garage is empty"
-              action={<Button kind="primary" icon="camera" label="Scan a car" onPress={() => router.navigate('/scan')} />}>
-              Photograph any car you see to add it here with its value and rarity.
+            <Notice title={t.garage.empty}
+              action={<Button kind="primary" icon="camera" label={t.scan.button} onPress={() => router.navigate('/scan')} />}>
+              {t.garage.emptyBody}
             </Notice>
           )}
         </>

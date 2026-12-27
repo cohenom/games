@@ -13,25 +13,26 @@ export const rarityFor = (units: number): Rarity =>
 
 const sample = (
   brand: string, model: string, generation: string | null, year: number, span: [number, number],
-  categories: Category[], value: number, units: number, horsepower: number, top_speed_kmh: number, fun_fact: string | null = null,
+  categories: Category[], value: number, units: number, horsepower: number, top_speed_kmh: number, fact: [string, string] | null = null,
 ): CarFacts => ({
   brand, model, generation, year, year_from: span[0], year_to: span[1], categories,
-  value_usd: value, value_low_usd: Math.round(value * 0.88), value_high_usd: Math.round(value * 1.15),
-  units_produced: units, horsepower, top_speed_kmh, fun_fact, confidence: 'high', source: 'photo',
+  value_ils: value, value_low_ils: Math.round(value * 0.88), value_high_ils: Math.round(value * 1.15),
+  units_produced: units, horsepower, top_speed_kmh,
+  fun_fact: fact?.[0] ?? null, fun_fact_he: fact?.[1] ?? null, confidence: 'high', source: 'photo',
 });
 
 // Sample figures are rough and only for the demo.
 const S = {
-  gt3: sample('Porsche', '911 GT3', '992', 2022, [2021, 2026], ['sports', 'supercar'], 235_000, 9_000, 502, 318, 'Its flat-six revs to 9,000 rpm.'),
-  golf: sample('Volkswagen', 'Golf GTI', 'Mk7', 2017, [2013, 2020], ['sports', 'normal'], 21_000, 400_000, 230, 250),
-  yaris: sample('Toyota', 'Yaris', 'XP210', 2021, [2020, 2026], ['normal'], 17_500, 1_200_000, 116, 180),
-  etype: sample('Jaguar', 'E-Type', 'Series 1', 1964, [1961, 1968], ['classic', 'sports'], 165_000, 38_000, 265, 241),
-  f40: sample('Ferrari', 'F40', null, 1990, [1987, 1992], ['supercar', 'classic'], 2_900_000, 1_311, 471, 324, 'The last Ferrari approved by Enzo Ferrari himself.'),
-  chiron: sample('Bugatti', 'Chiron', null, 2019, [2016, 2024], ['hypercar'], 3_400_000, 500, 1479, 420),
-  ghost: sample('Rolls-Royce', 'Ghost', 'Second generation', 2022, [2020, 2026], ['luxury'], 330_000, 15_000, 563, 250),
-  mustang: sample('Ford', 'Mustang GT', 'S550', 2018, [2015, 2023], ['muscle', 'sports'], 32_000, 350_000, 460, 250),
-  defender: sample('Land Rover', 'Defender 110', 'L663', 2023, [2020, 2026], ['offroad', 'suv'], 68_000, 300_000, 395, 191),
-  taycan: sample('Porsche', 'Taycan', 'J1', 2021, [2019, 2026], ['electric', 'sports'], 78_000, 150_000, 469, 250),
+  gt3: sample('Porsche', '911 GT3', '992', 2022, [2021, 2026], ['sports', 'supercar'], 1_650_000, 9_000, 502, 318, ['Its flat-six revs to 9,000 rpm.', 'מנוע הבוקסר שלו מגיע ל־9,000 סל״ד.']),
+  golf: sample('Volkswagen', 'Golf GTI', 'Mk7', 2017, [2013, 2020], ['sports', 'normal'], 88_000, 400_000, 230, 250),
+  yaris: sample('Toyota', 'Yaris', 'XP210', 2021, [2020, 2026], ['normal'], 82_000, 1_200_000, 116, 180),
+  etype: sample('Jaguar', 'E-Type', 'Series 1', 1964, [1961, 1968], ['classic', 'sports'], 620_000, 38_000, 265, 241),
+  f40: sample('Ferrari', 'F40', null, 1990, [1987, 1992], ['supercar', 'classic'], 11_500_000, 1_311, 471, 324, ['The last Ferrari approved by Enzo Ferrari himself.', 'הפרארי האחרונה שאנצו פרארי אישר בעצמו.']),
+  chiron: sample('Bugatti', 'Chiron', null, 2019, [2016, 2024], ['hypercar'], 19_000_000, 500, 1479, 420),
+  ghost: sample('Rolls-Royce', 'Ghost', 'Second generation', 2022, [2020, 2026], ['luxury'], 2_900_000, 15_000, 563, 250),
+  mustang: sample('Ford', 'Mustang GT', 'S550', 2018, [2015, 2023], ['muscle', 'sports'], 260_000, 350_000, 460, 250),
+  defender: sample('Land Rover', 'Defender 110', 'L663', 2023, [2020, 2026], ['offroad', 'suv'], 640_000, 300_000, 395, 191),
+  taycan: sample('Porsche', 'Taycan', 'J1', 2021, [2019, 2026], ['electric', 'sports'], 410_000, 150_000, 469, 250),
 };
 
 export function createDemoApi(): Api {
@@ -66,7 +67,7 @@ export function createDemoApi(): Api {
     const who = id === ME ? name : others[id];
     if (!who) return null;
     const own = cars.filter((c) => c.owner_id === id);
-    return { id, ...who, car_count: own.length, garage_value: own.reduce((sum, c) => sum + c.value_usd, 0) };
+    return { id, ...who, car_count: own.length, garage_value: own.reduce((sum, c) => sum + c.value_ils, 0) };
   };
   const twin = (f: CarFacts) =>
     cars.find((c) => c.owner_id === ME && c.brand === f.brand && c.model === f.model &&
@@ -76,7 +77,7 @@ export function createDemoApi(): Api {
   const photoOf = new Map<string, string>();
 
   const score: Record<Exclude<Metric, 'garage_value' | 'most_cars'>, (c: Car) => number | null> = {
-    top_value: (c) => c.value_usd,
+    top_value: (c) => c.value_ils,
     rarest: (c) => c.units_produced,
     most_powerful: (c) => c.horsepower,
     oldest: (c) => c.year,
@@ -162,7 +163,7 @@ export function createDemoApi(): Api {
         const own = cars.filter((c) => c.owner_id === id && (!since || new Date(c.created_at) >= since));
         const base = { rank: null, user_id: id, username, display_name, car_id: null, car_name: null };
         if (!own.length) return { ...base, score: null };
-        if (metric === 'garage_value') return { ...base, score: own.reduce((n, c) => n + c.value_usd, 0) };
+        if (metric === 'garage_value') return { ...base, score: own.reduce((n, c) => n + c.value_ils, 0) };
         if (metric === 'most_cars') return { ...base, score: own.length };
         const value = (c: Car) => score[metric](c) ?? -sign * Infinity;
         const best = own.reduce((a, b) => (sign * (value(b) - value(a)) < 0 ? b : a));

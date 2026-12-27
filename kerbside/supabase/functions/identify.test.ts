@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 
 const CAR = {
   brand: "Mazda", model: "MX-5", generation: "ND", year: 2018, year_from: 2015, year_to: 2026,
-  categories: ["sports"], value_usd: 21000, value_low_usd: 18000, value_high_usd: 25000,
-  units_produced: 250000, horsepower: 181, top_speed_kmh: 219, fun_fact: null, confidence: "high",
+  categories: ["sports"], value_ils: 21000, value_low_ils: 18000, value_high_ils: 25000,
+  units_produced: 250000, horsepower: 181, top_speed_kmh: 219, fun_fact: "Fact.", fun_fact_he: "עובדה.", confidence: "high",
 };
 const PLATE = { text: "123-45-678", country: "IL" };
 
@@ -66,6 +66,7 @@ Deno.test("identifies from the photo alone", async () => {
   assert.equal(body.car.model, "MX-5");
   assert.equal(body.car.source, "photo");
   assert.equal(body.rarity, "uncommon");
+  assert.equal(body.car.fun_fact_he, "עובדה.");
   assert.equal(asked.length, 1);
   assert.equal(asked[0].messages[0].content[0].source.data, btoa("jpegbytes"));
   assert.match(asked[0].messages[0].content[1].text, /Fiat 500/);
@@ -106,10 +107,10 @@ Deno.test("refuses non-cars, foreign photos, strangers and over-use", async () =
 });
 
 Deno.test("impossible numbers are pulled into range", async () => {
-  const { body } = await scan([car({ car: { ...CAR, units_produced: 0, year_from: 2030, year_to: 1990, value_low_usd: 99999, categories: [] } })]);
+  const { body } = await scan([car({ car: { ...CAR, units_produced: 0, year_from: 2030, year_to: 1990, value_low_ils: 99999, categories: [] } })]);
   assert.equal(body.car.units_produced, 1);
   assert.equal(body.car.year_from, 2018);
   assert.equal(body.car.year_to, 2018);
-  assert.equal(body.car.value_low_usd, 21000);
+  assert.equal(body.car.value_low_ils, 21000);
   assert.deepEqual(body.car.categories, ["normal"]);
 });

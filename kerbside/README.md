@@ -35,6 +35,10 @@ For the app stores: `npx eas-cli@latest build`, with your own bundle id in `app.
 
 ## How things work
 
+- **Prices** are estimated Israeli market prices in shekels, purchase tax included.
+- **Languages.** English and Hebrew (right to left). The app follows the phone's language; switch in
+  Account or on the sign-in screen, which restarts the app. All text is in `src/lib/strings.ts`.
+  Brand and model names stay in English so duplicates and competitions work across languages.
 - **Scanning.** The `identify-car` function sends the photo to Claude. If a plate is readable and
   its country has a lookup, Claude looks again with the official record in hand.
 - **Plate lookups.** Israel and the Netherlands (open data, no key) and the UK (key needed; make

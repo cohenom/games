@@ -1,7 +1,8 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button, ErrorText, Field, Notice, Page, Txt } from '@/components/ui';
+import { Button, ErrorText, Field, LanguagePicker, Notice, Page, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 export default function SignIn() {
   const [mode, setMode] = useState<'in' | 'up'>('in');
@@ -17,19 +18,20 @@ export default function SignIn() {
   const valid = email.includes('@') && password.length >= (mode === 'up' ? 8 : 1);
   return (
     <Page top>
-      <Txt v="hero" style={{ marginTop: 48 }}>Kerbside</Txt>
-      <Txt muted>Photograph cars. Find out what they are, what they're worth and how rare they are.</Txt>
-      {checkEmail ? <Notice title="Check your email">{`Open the link we sent to ${email.trim()}, then sign in here.`}</Notice> : null}
-      <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none"
+      <LanguagePicker />
+      <Txt v="hero" style={{ marginTop: 24 }}>Kerbside</Txt>
+      <Txt muted>{t.signIn.tagline}</Txt>
+      {checkEmail ? <Notice title={t.signIn.checkEmail}>{t.signIn.checkEmailBody(email.trim())}</Notice> : null}
+      <Field latin label={t.signIn.email} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none"
         autoCorrect={false} autoComplete="email" textContentType="emailAddress" />
-      <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry
+      <Field latin label={t.signIn.password} value={password} onChangeText={setPassword} secureTextEntry
         autoComplete={mode === 'in' ? 'current-password' : 'new-password'}
-        hint={mode === 'up' ? 'At least 8 characters.' : undefined}
+        hint={mode === 'up' ? t.signIn.passwordHint : undefined}
         onSubmitEditing={() => valid && submit.mutate()} />
       <ErrorText error={submit.error} />
-      <Button kind="primary" label={mode === 'in' ? 'Sign in' : 'Create account'} disabled={!valid}
+      <Button kind="primary" label={mode === 'in' ? t.signIn.signIn : t.signIn.create} disabled={!valid}
         busy={submit.isPending} onPress={() => submit.mutate()} />
-      <Button label={mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in'}
+      <Button label={mode === 'in' ? t.signIn.toCreate : t.signIn.toSignIn}
         onPress={() => { submit.reset(); setMode(mode === 'in' ? 'up' : 'in'); }} />
     </Page>
   );

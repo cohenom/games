@@ -3,17 +3,21 @@ import { Image } from 'expo-image';
 import { Link } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type DimensionValue } from 'react-native';
-import { count, money, plural } from '@/lib/format';
-import { categoryLabel, color, font, rarityColor, rarityLabel } from '@/lib/theme';
+import { count, fullMoney, money } from '@/lib/format';
+import { language, ltr, t } from '@/lib/i18n';
+import { color, font, rarityColor } from '@/lib/theme';
 import { CATEGORIES, type Car, type CarFacts, type Category, type Person, type Rarity } from '@/lib/types';
 import { Choices, Txt } from './ui';
 
 /** Money, shown as a number plate. */
 export function Plate({ children, big }: { children: string; big?: boolean }) {
+  const hebrew = /[\u0590-\u05FF]/.test(children);
   return (
     <View style={[styles.plate, big && { borderRadius: 8, paddingHorizontal: 14, borderWidth: 2.5 }]}>
-      <Text style={{ fontFamily: font.bold, color: color.ink, fontSize: big ? 44 : 19, lineHeight: big ? 50 : 23, letterSpacing: big ? 1.5 : 0.5 }}>
-        {children}
+      <Text style={{ fontFamily: hebrew ? font.bold : font.plate, color: color.ink, fontSize: big ? 44 : hebrew ? 16 : 19, lineHeight: big ? 50 : 23, letterSpacing: big ? 1.5 : 0.5, writingDirection: hebrew ? 'rtl' : 'ltr' }}>
+        {children.startsWith('₪')
+          ? <><Text style={{ fontFamily: font.shekel, fontSize: big ? 32 : 14 }}>₪</Text>{children.slice(1)}</>
+          : children}
       </Text>
     </View>
   );
@@ -23,7 +27,7 @@ export function RarityMark({ rarity }: { rarity: Rarity }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
       <View style={{ width: 9, height: 9, borderRadius: 2, transform: [{ rotate: '45deg' }], backgroundColor: rarityColor[rarity] }} />
-      <Text style={{ fontFamily: font.semi, fontSize: 17, color: rarityColor[rarity] }}>{rarityLabel[rarity]}</Text>
+      <Text style={{ fontFamily: font.semi, fontSize: 17, color: rarityColor[rarity] }}>{t.rarity[rarity]}</Text>
     </View>
   );
 }
@@ -48,11 +52,11 @@ function CarTile({ car }: { car: Car }) {
         <View style={{ height: 3, backgroundColor: rarityColor[car.rarity] }} />
         <View style={{ padding: 11, gap: 7, flex: 1 }}>
           <View style={{ flex: 1 }}>
-            <Txt v="small" muted numberOfLines={1}>{car.year} {car.brand}</Txt>
-            <Txt v="heading" numberOfLines={2}>{car.model}</Txt>
+            <Txt v="small" muted numberOfLines={1}>{ltr(`${car.year} ${car.brand}`)}</Txt>
+            <Txt v="heading" numberOfLines={2}>{ltr(car.model)}</Txt>
           </View>
           <View style={styles.tileFoot}>
-            <Plate>{money(car.value_usd)}</Plate>
+            <Plate>{money(car.value_ils)}</Plate>
             <RarityMark rarity={car.rarity} />
           </View>
         </View>
@@ -64,8 +68,8 @@ function CarTile({ car }: { car: Car }) {
 export function GarageHeader({ person, cars }: { person: Person; cars: Car[] }) {
   return (
     <View style={{ gap: 8, alignItems: 'flex-start' }}>
-      <Txt muted>@{person.username}, {plural(cars.length, 'car')} worth</Txt>
-      <Plate big>{`$${count(cars.reduce((n, c) => n + c.value_usd, 0))}`}</Plate>
+      <Txt muted>{t.garage.worth(person.username, cars.length)}</Txt>
+      <Plate big>{fullMoney(cars.reduce((n, c) => n + c.value_ils, 0))}</Plate>
     </View>
   );
 }
@@ -80,8 +84,8 @@ export function CarGrid({ cars }: { cars: Car[] }) {
     <>
       <Choices value={section} onChange={setPicked}
         options={[
-          { value: 'all' as const, label: `All ${cars.length}` },
-          ...used.map((k) => ({ value: k, label: `${categoryLabel[k]} ${cars.filter((c) => c.categories.includes(k)).length}` })),
+          { value: 'all' as const, label: t.garage.all(cars.length) },
+          ...used.map((k) => ({ value: k, label: `${t.categories[k]} ${cars.filter((c) => c.categories.includes(k)).length}` })),
         ]} />
       <View style={styles.grid}>{shown.map((c) => <CarTile key={c.id} car={c} />)}</View>
     </>
@@ -90,35 +94,36 @@ export function CarGrid({ cars }: { cars: Car[] }) {
 
 export function CarSheet({ car, rarity, plate }: { car: CarFacts; rarity: Rarity; plate?: string | null }) {
   const rows: [string, string][] = [
-    ['Likely range', `${money(car.value_low_usd)} to ${money(car.value_high_usd)}`],
-    ['Built', `about ${count(car.units_produced)}`],
-    ...(car.generation ? [['Generation', `${car.generation}, ${car.year_from}–${car.year_to}`] as [string, string]] : []),
-    ...(car.horsepower ? [['Power', `${count(car.horsepower)} hp`] as [string, string]] : []),
-    ...(car.top_speed_kmh ? [['Top speed', `${car.top_speed_kmh} km/h`] as [string, string]] : []),
-    ['Sections', car.categories.map((k) => categoryLabel[k]).join(', ')],
-    ...(plate ? [['Number plate', `${plate} (only you see this)`] as [string, string]] : []),
-    ['Identified from', car.source === 'registry' ? 'Photo and plate record' : `Photo, ${car.confidence} confidence`],
+    [t.car.range, t.car.rangeValue(money(car.value_low_ils), money(car.value_high_ils))],
+    [t.car.built, t.car.builtValue(count(car.units_produced))],
+    ...(car.generation ? [[t.car.generation, ltr(`${car.generation}, ${car.year_from}–${car.year_to}`)] as [string, string]] : []),
+    ...(car.horsepower ? [[t.car.power, t.car.hp(count(car.horsepower))] as [string, string]] : []),
+    ...(car.top_speed_kmh ? [[t.car.topSpeed, t.car.kmh(car.top_speed_kmh)] as [string, string]] : []),
+    [t.car.sections, car.categories.map((k) => t.categories[k]).join(', ')],
+    ...(plate ? [[t.car.plate, t.car.plateValue(ltr(plate))] as [string, string]] : []),
+    [t.car.source, car.source === 'registry' ? t.car.fromRegistry : t.car.fromPhoto[car.confidence]],
   ];
+  const fact = language === 'he' ? car.fun_fact_he ?? car.fun_fact : car.fun_fact;
   return (
     <View style={{ gap: 14 }}>
       <View>
-        <Txt muted>{car.year} {car.brand}</Txt>
-        <Txt v="hero">{car.model}</Txt>
+        <Txt muted>{ltr(`${car.year} ${car.brand}`)}</Txt>
+        <Txt v="hero">{ltr(car.model)}</Txt>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-        <Plate big>{`$${count(car.value_usd)}`}</Plate>
+        <Plate big>{fullMoney(car.value_ils)}</Plate>
         <RarityMark rarity={rarity} />
       </View>
-      {car.fun_fact ? <Txt>{car.fun_fact}</Txt> : null}
+      {fact ? <Txt>{fact}</Txt> : null}
       <View>
         {rows.map(([name, value]) => (
           <View key={name} style={styles.row}>
             <Txt muted>{name}</Txt>
-            <Txt style={{ flexShrink: 1, textAlign: 'right' }}>{value}</Txt>
+            <Txt style={{ flexShrink: 1 }}>{value}</Txt>
           </View>
         ))}
       </View>
-      <Txt v="small" muted>Value and production numbers are estimates, not an appraisal.</Txt>
+      <Txt v="small" muted>{t.car.estimate}</Txt>
     </View>
   );
 }

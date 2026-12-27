@@ -8,7 +8,11 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.kerbside.app"
+      "bundleIdentifier": "com.kerbside.app",
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true,
+        "CFBundleDevelopmentRegion": "en"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -45,7 +49,11 @@
           "photosPermission": "Kerbside opens your photos so you can add a car picture.",
           "microphonePermission": false
         }
-      ]
-    ]
+      ],
+      "expo-localization"
+    ],
+    "locales": {
+      "he": "./locales/he.json"
+    }
   }
 }

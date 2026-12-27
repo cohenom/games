@@ -20,15 +20,16 @@ const Car = z.object({
     "Last model year of this generation; the current year if still made",
   ),
   categories: z.array(z.enum(CATEGORIES)).describe("One to three, best fit first"),
-  value_usd: z.number().int().describe("Typical current market value in US dollars"),
-  value_low_usd: z.number().int(),
-  value_high_usd: z.number().int(),
+  value_ils: z.number().int().describe("Typical current market value in Israel, in Israeli new shekels"),
+  value_low_ils: z.number().int(),
+  value_high_ils: z.number().int(),
   units_produced: z.number().int().describe(
     "Approximate number built worldwide of this variant and generation",
   ),
   horsepower: z.number().int().nullable(),
   top_speed_kmh: z.number().int().nullable(),
-  fun_fact: z.string().nullable().describe("One short, true, specific sentence about this model"),
+  fun_fact: z.string().nullable().describe("One short, true, specific sentence about this model, in English"),
+  fun_fact_he: z.string().nullable().describe("The same fact in natural, modern Hebrew"),
   confidence: z.enum(["low", "medium", "high"]).describe("In brand, model and generation"),
 });
 
@@ -57,7 +58,9 @@ Verdict:
 
 Badges can be faked and replicas exist. When a high-end variant can't be told from the ordinary one, choose the ordinary one and lower your confidence.
 
-Value is what a buyer would pay today for this car in the condition shown, with typical mileage. For cars that rarely trade, use recent auction results. Give a low-high range that reflects your real uncertainty.
+Value is what a private buyer in Israel would pay today for this car in the condition shown, with typical mileage, in Israeli new shekels. Israeli prices include heavy purchase tax and usually sit well above European or US prices, so don't just convert a foreign price; for ordinary cars aim for what a local price guide such as Levi Itzhak would list. For a car that isn't normally sold in Israel, start from recent international sales and estimate what owning it there would cost, import and taxes included. Give a low-high range that reflects your real uncertainty.
+
+Always write brand, model and generation in English with Latin letters, even when the registration record is in Hebrew.
 
 Production numbers drive a rarity score, so estimate them for the specific variant and generation, not for the whole model line. For ordinary cars an order-of-magnitude estimate is fine.
 
@@ -114,7 +117,7 @@ export function tidy(car: CarFacts): CarFacts {
   const between = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)));
   const year = between(car.year, 1885, thisYear + 1);
   const year_from = between(Math.min(car.year_from, year), 1885, year);
-  const value_usd = between(car.value_usd, 0, 500_000_000);
+  const value_ils = between(car.value_ils, 0, 2_000_000_000);
   return {
     ...car,
     brand: car.brand.trim(),
@@ -123,9 +126,9 @@ export function tidy(car: CarFacts): CarFacts {
     year_from,
     year_to: between(Math.max(car.year_to, year), year, thisYear + 1),
     categories: car.categories.length ? [...new Set(car.categories)].slice(0, 3) : ["normal"],
-    value_usd,
-    value_low_usd: between(car.value_low_usd, 0, value_usd),
-    value_high_usd: between(car.value_high_usd, value_usd, 1_000_000_000),
+    value_ils,
+    value_low_ils: between(car.value_low_ils, 0, value_ils),
+    value_high_ils: between(car.value_high_ils, value_ils, 4_000_000_000),
     units_produced: between(car.units_produced, 1, 100_000_000),
   };
 }

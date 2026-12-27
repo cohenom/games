@@ -6,6 +6,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { explain } from '@/lib/errors';
+import { language, LANGUAGES, chooseLanguage, t } from '@/lib/i18n';
 import { color, font } from '@/lib/theme';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -19,7 +20,9 @@ const variants = StyleSheet.create({
 });
 
 export function Txt({ v = 'body', muted, style, ...rest }: TextProps & { v?: keyof typeof variants; muted?: boolean }) {
-  return <Text {...rest} style={[variants[v], { color: muted ? color.muted : color.text }, style]} />;
+  // Follow the app's language even when a line starts with a Latin name.
+  const writingDirection = language === 'he' ? 'rtl' : 'ltr';
+  return <Text {...rest} style={[variants[v], { writingDirection, color: muted ? color.muted : color.text }, style]} />;
 }
 
 type ButtonProps = {
@@ -51,11 +54,12 @@ export function Button({ label, onPress, icon, kind = 'plain', busy, disabled, c
   );
 }
 
-export function Field({ label, hint, ...input }: TextInputProps & { label: string; hint?: string }) {
+/** `latin` is for emails, usernames and codes, which read left to right in both languages. */
+export function Field({ label, hint, latin, ...input }: TextInputProps & { label: string; hint?: string; latin?: boolean }) {
   return (
     <View style={{ gap: 6 }}>
       <Txt v="small" muted>{label}</Txt>
-      <TextInput accessibilityLabel={label} placeholderTextColor={color.muted} {...input} style={styles.input} />
+      <TextInput accessibilityLabel={label} placeholderTextColor={color.muted} {...input} style={[styles.input, latin && { writingDirection: 'ltr' }]} />
       {hint ? <Txt v="small" muted>{hint}</Txt> : null}
     </View>
   );
@@ -81,6 +85,10 @@ export function Choices<T extends string>({ options, value, onChange }: {
     </ScrollView>
   );
 }
+
+export const LanguagePicker = () => (
+  <Choices options={LANGUAGES} value={language} onChange={chooseLanguage} />
+);
 
 export function Page({ children, refresh, top }: {
   children: ReactNode; refresh?: { busy: boolean; run: () => void }; top?: boolean;
@@ -115,12 +123,12 @@ export const ErrorText = ({ error }: { error: unknown }) =>
 export function Pending({ query }: { query: { isPending: boolean; error: unknown; refetch: () => void } }) {
   if (query.error) {
     return (
-      <Notice title="Couldn't load this" action={<Button compact label="Try again" onPress={() => query.refetch()} />}>
+      <Notice title={t.common.loadFailed} action={<Button compact label={t.common.tryAgain} onPress={() => query.refetch()} />}>
         {explain(query.error)}
       </Notice>
     );
   }
-  return <ActivityIndicator accessibilityLabel="Loading" color={color.muted} style={{ padding: 40 }} />;
+  return <ActivityIndicator accessibilityLabel={t.common.loading} color={color.muted} style={{ padding: 40 }} />;
 }
 
 export function confirm(title: string, message: string, action: string, run: () => void) {
@@ -129,7 +137,7 @@ export function confirm(title: string, message: string, action: string, run: () 
     return;
   }
   Alert.alert(title, message, [
-    { text: 'Cancel', style: 'cancel' },
+    { text: t.common.cancel, style: 'cancel' },
     { text: action, style: 'destructive', onPress: run },
   ]);
 }

@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { CarPhoto, CarSheet } from '@/components/cars';
 import { Button, confirm, ErrorText, Notice, Page, Pending } from '@/components/ui';
 import { api } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { useMyId } from '@/lib/session';
 
 export default function CarScreen() {
@@ -15,7 +16,7 @@ export default function CarScreen() {
     mutationFn: api.deleteCar,
     onSuccess: () => { router.back(); cache.invalidateQueries(); },
   });
-  if (query.data === null) return <Page><Notice title="Car not found">It may have been removed from the garage.</Notice></Page>;
+  if (query.data === null) return <Page><Notice title={t.car.notFound}>{t.car.notFoundBody}</Notice></Page>;
   if (!query.data) return <Page><Pending query={query} /></Page>;
   const { car, plate } = query.data;
   return (
@@ -26,8 +27,8 @@ export default function CarScreen() {
       <CarSheet car={car} rarity={car.rarity} plate={plate} />
       <ErrorText error={remove.error} />
       {car.owner_id === myId ? (
-        <Button kind="danger" label="Remove from garage" busy={remove.isPending} onPress={() =>
-          confirm(`Remove this ${car.model}?`, 'The photo is deleted too. You can scan the car again later.', 'Remove', () => remove.mutate(car))} />
+        <Button kind="danger" label={t.car.remove} busy={remove.isPending} onPress={() =>
+          confirm(t.car.removeTitle(car.model), t.car.removeBody, t.common.remove, () => remove.mutate(car))} />
       ) : null}
     </Page>
   );
