@@ -90,6 +90,21 @@ select pg_temp.ok((select username = 'bob' and score = 1990 from public.group_le
 select pg_temp.ok((select username = 'bob' and score = 2500000 from public.group_leaderboard(:'g', 'top_value') where rank = 1), 'most expensive');
 select pg_temp.ok((select count(rank) = 0 and count(*) = 3 from public.group_leaderboard(:'g', 'top_value', now() + interval '1 day')), 'period filter');
 select pg_temp.fails(format('select public.remove_group_member(%L, pg_temp.u(1))', :'g'), 'NOT_ALLOWED', 'members cannot kick');
+-- Blocking and reporting (Cat and Bob share the group; Bob and Ann are friends)
+select pg_temp.act(3);
+select pg_temp.ok((select count(*) > 0 from public.cars where owner_id = pg_temp.u(2)), 'group members see each other''s cars');
+select public.report_user(pg_temp.u(2)); select public.report_user(pg_temp.u(2));
+select public.block_user(pg_temp.u(2));
+select pg_temp.ok((select count(*) = 0 from public.cars where owner_id = pg_temp.u(2)), 'a block hides their cars from me');
+select pg_temp.ok((select count(*) = 1 from public.list_blocked()), 'blocked list');
+select pg_temp.fails($$select * from public.reports$$, 'permission denied', 'reports are private');
+select pg_temp.act(2);
+select pg_temp.ok((select count(*) = 0 from public.get_person(pg_temp.u(3))), 'a block hides me from them');
+select pg_temp.fails($$select public.request_friend('cat')$$, 'USER_NOT_FOUND', 'a blocked person cannot send requests');
+select pg_temp.act(3); select public.unblock_user(pg_temp.u(2));
+select pg_temp.ok((select count(*) > 0 from public.cars where owner_id = pg_temp.u(2)), 'unblocking restores the view');
+reset role; select pg_temp.ok((select count(*) = 1 from public.reports), 'repeat reports are merged'); set role authenticated;
+
 select pg_temp.act(2);
 select public.remove_group_member(:'g', pg_temp.u(2));
 reset role;

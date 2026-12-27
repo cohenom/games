@@ -53,6 +53,16 @@ export function createSupabaseApi(url: string, key: string): Api {
       const { error } = await db.auth.signOut({ scope: 'local' });
       if (error) throw error;
     },
+    async sendResetCode(email) {
+      const { error } = await db.auth.resetPasswordForEmail(email);
+      if (error) throw error;
+    },
+    async resetPassword(email, code, password) {
+      const checked = await db.auth.verifyOtp({ email, token: code, type: 'recovery' });
+      if (checked.error) throw checked.error;
+      const { error } = await db.auth.updateUser({ password });
+      if (error) throw error;
+    },
     async deleteAccount() {
       await call('delete-account', {});
       await db.auth.signOut({ scope: 'local' });
@@ -88,13 +98,13 @@ export function createSupabaseApi(url: string, key: string): Api {
       if (error) throw error;
       await photos.remove([car.photo_path]);
     },
-    async identify(userId, photo) {
+    async identify(userId, photo, typed) {
       const bytes = Uint8Array.from(atob(photo.base64), (c) => c.charCodeAt(0));
       const photoPath = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.jpg`;
       const { error } = await photos.upload(photoPath, bytes.buffer, { contentType: 'image/jpeg' });
       if (error) throw error;
       try {
-        return { ...(await call<Omit<Scan, 'photoPath'>>('identify-car', { photoPath })), photoPath };
+        return { ...(await call<Omit<Scan, 'photoPath'>>('identify-car', { photoPath, plate: typed?.plate })), photoPath };
       } catch (e) {
         photos.remove([photoPath]).catch(() => {});
         throw e;
@@ -109,6 +119,11 @@ export function createSupabaseApi(url: string, key: string): Api {
     requestFriend: (username) => rpc('request_friend', { p_username: username }),
     acceptFriend: (id) => rpc('accept_friend', { p_user: id }),
     removeFriend: (id) => rpc('remove_friend', { p_user: id }),
+
+    block: (id) => rpc('block_user', { p_user: id }),
+    unblock: (id) => rpc('unblock_user', { p_user: id }),
+    listBlocked: () => rpc('list_blocked'),
+    report: (id) => rpc('report_user', { p_user: id }),
 
     listGroups: () => rpc<Group[]>('list_groups'),
     createGroup: (name) => rpc('create_group', { p_name: name }),

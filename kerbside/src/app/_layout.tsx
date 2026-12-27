@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { BarlowCondensed_600SemiBold, BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed';
 import { Heebo_600SemiBold, Heebo_700Bold } from '@expo-google-fonts/heebo';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -23,7 +24,7 @@ function Routes() {
     [font.bold]: language === 'he' ? Heebo_700Bold : BarlowCondensed_700Bold,
     [font.semi]: language === 'he' ? Heebo_600SemiBold : BarlowCondensed_600SemiBold,
     [font.plate]: BarlowCondensed_700Bold,
-    [font.shekel]: Heebo_700Bold,
+    [font.hebrew]: Heebo_700Bold,
   });
   const ready = (fontsLoaded || !!fontError) && (userId === null || (!!userId && (me !== undefined || !!error)));
   useEffect(() => { if (ready) SplashScreen.hideAsync(); }, [ready]);
@@ -43,10 +44,9 @@ function Routes() {
     }}>
       <Stack.Protected guard={!!userId && !!me}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="car/[id]" options={{ title: '' }} />
-        <Stack.Screen name="user/[id]" options={{ title: '' }} />
+        <Stack.Screen name="car/[id]" options={OVER_PHOTO} />
+        <Stack.Screen name="user/[id]" options={OVER_PHOTO} />
         <Stack.Screen name="group/[id]" options={{ title: '' }} />
-        <Stack.Screen name="account" options={{ title: t.account.title }} />
       </Stack.Protected>
       <Stack.Protected guard={!!userId && !me}>
         <Stack.Screen name="username" options={{ headerShown: false }} />
@@ -57,6 +57,16 @@ function Routes() {
     </Stack>
   );
 }
+
+/** For screens that open with a photo: only a back arrow, with a fade behind it so it stays readable. */
+const OVER_PHOTO = {
+  title: '',
+  headerTransparent: true,
+  headerStyle: { backgroundColor: 'transparent' },
+  headerBackground: () => (
+    <LinearGradient pointerEvents="none" style={{ flex: 1 }} locations={[0, 0.65, 1]} colors={[color.road, 'rgba(16,18,22,0.8)', 'rgba(16,18,22,0)']} />
+  ),
+};
 
 export default function Layout() {
   const [languageReady, setLanguageReady] = useState(false);

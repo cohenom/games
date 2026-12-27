@@ -5,9 +5,10 @@ import { cleanPlate, lookupPlate } from "../_shared/plates.ts";
 
 const DAILY_LIMIT = Number(Deno.env.get("DAILY_SCAN_LIMIT") ?? 30);
 
-// POST { photoPath } -> { scanId, car, rarity, plate, duplicateOf } or { error: CODE }
+// `plate` is an Israeli plate the person typed in, used when the photo doesn't show one.
+// POST { photoPath, plate? } -> { scanId, car, rarity, plate, duplicateOf } or { error: CODE }
 serveSignedIn(async (req, userId, db) => {
-  const { photoPath } = await req.json().catch(() => ({}));
+  const { photoPath, plate: typed } = await req.json().catch(() => ({}));
   if (typeof photoPath !== "string" || !photoPath.startsWith(`${userId}/`)) {
     return json({ error: "BAD_PHOTO" }, 400);
   }
@@ -30,11 +31,14 @@ serveSignedIn(async (req, userId, db) => {
   const names = [...new Set((owned.data ?? []).map((c) => `${c.brand} ${c.model}`))];
 
   let answer = await identify(base64, names);
-  const plate = answer.plate && cleanPlate(answer.plate.text);
-  const country = answer.plate?.country ?? null;
+  const seen = answer.plate ? cleanPlate(answer.plate.text) : "";
+  // A typed plate only counts once the official record matches the car in the photo.
+  const typedPlate = !seen && typeof typed === "string" ? cleanPlate(typed).slice(0, 12) : "";
+  const lookedUp = seen || typedPlate;
+  const country = seen ? answer.plate!.country : typedPlate ? "IL" : null;
   let source: "photo" | "registry" = "photo";
-  if (answer.verdict === "car" && plate) {
-    const registration = await lookupPlate(plate, country);
+  if (answer.verdict === "car" && lookedUp) {
+    const registration = await lookupPlate(lookedUp, country);
     if (registration) {
       // Look again with the official record in hand. If that fails, the first answer still stands.
       const second = await identify(base64, names, registration).catch((e) => {
@@ -52,9 +56,10 @@ serveSignedIn(async (req, userId, db) => {
     return json({ error: code[answer.verdict] }, 422);
   }
 
+  const plate = seen || (source === "registry" ? typedPlate : "");
   const car = { ...tidy(answer.car), source };
   const saved = await db.from("scans")
-    .update({ result: car, plate: plate || null, plate_country: country })
+    .update({ result: car, plate: plate || null, plate_country: plate ? country : null })
     .eq("id", begun.data);
   if (saved.error) throw saved.error;
 

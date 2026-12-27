@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { IconName } from '@/components/ui';
 import { t } from '@/lib/i18n';
@@ -22,9 +23,20 @@ export default function TabLayout() {
       tabBarLabelStyle: { fontFamily: font.semi, fontSize: 13, lineHeight: 16 },
     }}>
       <Tabs.Screen name="index" options={tab(t.tabs.garage, 'car-sport')} />
-      <Tabs.Screen name="scan" options={tab(t.tabs.scan, 'camera')} />
       <Tabs.Screen name="groups" options={tab(t.tabs.groups, 'trophy')} />
+      <Tabs.Screen name="scan" options={{
+        title: t.tabs.scan,
+        tabBarAccessibilityLabel: t.tabs.scan,
+        tabBarLabel: () => null,
+        tabBarIconStyle: { width: 58, height: 58, marginTop: -18 },
+        tabBarIcon: () => (
+          <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: color.plate, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="camera" size={30} color={color.ink} />
+          </View>
+        ),
+      }} />
       <Tabs.Screen name="friends" options={tab(t.tabs.friends, 'people')} />
+      <Tabs.Screen name="account" options={tab(t.tabs.account, 'person-circle')} />
     </Tabs>
   );
 }

@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
-import { CarPhoto, CarSheet } from '@/components/cars';
+import { CarSheet, CarTitle, PhotoHero } from '@/components/cars';
 import { Button, confirm, ErrorText, Notice, Page, Pending } from '@/components/ui';
 import { api } from '@/lib/api';
 import { t } from '@/lib/i18n';
@@ -16,15 +15,13 @@ export default function CarScreen() {
     mutationFn: api.deleteCar,
     onSuccess: () => { router.back(); cache.invalidateQueries(); },
   });
-  if (query.data === null) return <Page><Notice title={t.car.notFound}>{t.car.notFoundBody}</Notice></Page>;
-  if (!query.data) return <Page><Pending query={query} /></Page>;
+  if (query.data === null) return <Page top><Notice title={t.car.notFound}>{t.car.notFoundBody}</Notice></Page>;
+  if (!query.data) return <Page top><Pending query={query} /></Page>;
   const { car, plate } = query.data;
   return (
-    <Page>
-      <View style={{ borderRadius: 14, overflow: 'hidden' }}>
-        <CarPhoto uri={car.photo_url} label={`${car.brand} ${car.model}`} ratio={3 / 2} />
-      </View>
-      <CarSheet car={car} rarity={car.rarity} plate={plate} />
+    <Page bleed>
+      <PhotoHero uri={car.photo_url} label={`${car.brand} ${car.model}`} height={430}><CarTitle car={car} rarity={car.rarity} /></PhotoHero>
+      <CarSheet car={car} plate={plate} />
       <ErrorText error={remove.error} />
       {car.owner_id === myId ? (
         <Button kind="danger" label={t.car.remove} busy={remove.isPending} onPress={() =>

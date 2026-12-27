@@ -8,7 +8,8 @@ const KNOWN: Record<string, keyof Strings['errors']> = {
   SIGNED_OUT: 'signedOut', USER_NOT_FOUND: 'userNotFound', THATS_YOU: 'thatsYou', BAD_CODE: 'badCode',
   NOT_ALLOWED: 'notAllowed', profiles_username_key: 'usernameTaken', profiles_username_check: 'usernameRules',
   'Invalid login credentials': 'badLogin', 'Email not confirmed': 'unconfirmed', 'User already registered': 'emailTaken',
-  'Network request failed': 'offline', 'Failed to fetch': 'offline', 'Failed to send a request': 'offline',
+  REGISTRY_DOWN: 'registry', 'Token has expired or is invalid': 'badResetCode',
+  'New password should be different': 'samePassword', 'Network request failed': 'offline', 'Failed to fetch': 'offline', 'Failed to send a request': 'offline',
 };
 
 export function explain(error: unknown): string {

@@ -51,10 +51,10 @@ let handler!: (r: Request) => Promise<Response>;
 (Deno as any).serve = (h: any) => { handler = h; };
 await import("./identify-car/index.ts");
 
-async function scan(r: Reply[], { path = "u1/a.jpg", token = "good" } = {}) {
+async function scan(r: Reply[], { path = "u1/a.jpg", token = "good", plate = undefined as string | undefined } = {}) {
   replies = r; asked = []; saved = null;
   const res = await handler(new Request("http://x", {
-    method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ photoPath: path }),
+    method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ photoPath: path, plate }),
   }));
   return { status: res.status, body: await res.json() };
 }
@@ -85,6 +85,15 @@ Deno.test("a registered plate gets a second look with the official record", asyn
 Deno.test("a record for a different car is not credited", async () => {
   const { body } = await scan([car({ plate: PLATE }), car({ plate: PLATE, registry_matches: false })]);
   assert.equal(body.car.source, "photo");
+});
+
+Deno.test("a typed plate counts only when its record matches the photo", async () => {
+  const good = await scan([car(), car({ registry_matches: true })], { plate: "123-45-678" });
+  assert.equal(good.body.plate, "12345678");
+  assert.equal(good.body.car.source, "registry");
+  const wrong = await scan([car(), car({ registry_matches: false })], { plate: "123-45-678" });
+  assert.equal(wrong.body.plate, null);
+  assert.equal(wrong.body.car.source, "photo");
 });
 
 Deno.test("falls back to the photo when the registry or second look fails", async () => {

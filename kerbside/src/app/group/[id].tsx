@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Share, View } from 'react-native';
-import { Plate } from '@/components/cars';
+import { PhotoHero, Price } from '@/components/cars';
 import { PersonRow } from '@/components/people';
 import { Button, Choices, confirm, ErrorText, Notice, Page, Pending, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -17,7 +17,7 @@ const SHOW: Record<Metric, (score: number) => string> = {
   top_value: money,
   rarest: (n) => t.contests.built(count(n)),
   most_cars: (n) => t.common.cars(n),
-  most_powerful: (n) => t.car.hp(count(n)),
+  most_powerful: (n) => t.contests.hp(count(n)),
   oldest: String,
 };
 const METRICS = Object.keys(SHOW) as Metric[];
@@ -37,6 +37,15 @@ export default function GroupScreen() {
     queryKey: ['board', id, metric, period],
     queryFn: () => api.leaderboard(id, metric, period === 'month' ? startOfMonth() : null),
     enabled: !!group,
+  });
+  const leader = board.data?.[0]?.rank === 1 ? board.data[0] : null;
+  // The winning car, or for whole-garage contests the leader's best one.
+  const leaderPhoto = useQuery({
+    queryKey: ['leader-photo', leader?.user_id, leader?.car_id],
+    enabled: !!leader,
+    queryFn: async () => leader!.car_id
+      ? (await api.getCar(leader!.car_id))?.car.photo_url ?? null
+      : (await api.listCars(leader!.user_id)).sort((a, b) => b.value_ils - a.value_ils)[0]?.photo_url ?? null,
   });
   const friends = useQuery({ queryKey: ['friends'], queryFn: api.listFriends, enabled: managing });
 
@@ -65,23 +74,39 @@ export default function GroupScreen() {
         options={[{ value: 'all', label: t.groups.allTime }, { value: 'month', label: t.groups.month }]} />
       <Txt muted>{t.contests[metric].about}</Txt>
 
+      {leader ? (
+        <Pressable accessibilityRole="link" accessibilityLabel={`1. ${leader.display_name}`} onPress={() => router.push(leader.car_id
+          ? { pathname: '/car/[id]', params: { id: leader.car_id } }
+          : { pathname: '/user/[id]', params: { id: leader.user_id } })}>
+          <PhotoHero uri={leaderPhoto.data ?? null} label="" height={290}>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 14 }}>
+              <Txt style={{ fontFamily: font.plate, fontSize: 104, lineHeight: 100, color: color.plate }}>1</Txt>
+              <View style={{ flex: 1, alignItems: 'flex-start', paddingBottom: 8 }}>
+                <Txt v="title" numberOfLines={1}>{leader.user_id === myId ? t.groups.you(leader.display_name) : leader.display_name}</Txt>
+                <Txt numberOfLines={1}>{ltr(leader.car_name ?? `@${leader.username}`)}</Txt>
+                <Price size={34}>{SHOW[metric](leader.score!)}</Price>
+              </View>
+            </View>
+          </PhotoHero>
+        </Pressable>
+      ) : null}
       {!board.data ? <Pending query={board} /> : (
         <View>
-          {board.data.map((row) => (
+          {board.data.map((row) => row === leader ? null : (
             <PersonRow key={row.user_id} id={row.user_id}
               name={row.user_id === myId ? t.groups.you(row.display_name) : row.display_name}
               detail={ltr(row.car_name ?? `@${row.username}`)}
               lead={
-                <Txt style={{ width: 34, textAlign: 'center', fontFamily: font.bold, fontSize: 30, lineHeight: 36, color: row.rank === 1 ? color.plate : color.muted }}>
+                <Txt style={{ width: 34, textAlign: 'center', fontFamily: font.plate, fontSize: 32, lineHeight: 38, color: color.muted }}>
                   {row.rank ?? '–'}
                 </Txt>
               }
               right={row.score === null ? <Txt v="small" muted>{t.groups.noCars}</Txt> : row.car_id ? (
                 <Pressable accessibilityRole="link" accessibilityLabel={t.groups.seeCar(row.car_name!)} hitSlop={10}
                   onPress={() => router.push({ pathname: '/car/[id]', params: { id: row.car_id! } })}>
-                  <Plate>{SHOW[metric](row.score)}</Plate>
+                  <Price>{SHOW[metric](row.score)}</Price>
                 </Pressable>
-              ) : <Plate>{SHOW[metric](row.score)}</Plate>} />
+              ) : <Price>{SHOW[metric](row.score)}</Price>} />
           ))}
         </View>
       )}

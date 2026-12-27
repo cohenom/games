@@ -3,7 +3,8 @@
 export type Registration = { country: string; plate: string; facts: Record<string, unknown> };
 type Lookup = (plate: string) => Promise<Record<string, unknown> | null>;
 
-const TIMEOUT_MS = 6000;
+// The Israeli register can take over ten seconds to answer the first query.
+const TIMEOUT_MS = 20_000;
 
 async function getJson(url: string, init?: RequestInit) {
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -25,7 +26,7 @@ const registries: Record<string, Lookup> = {
     if (!/^\d{7,8}$/.test(plate)) return null;
     const filters = encodeURIComponent(JSON.stringify({ mispar_rechev: Number(plate) }));
     const data = await getJson(
-      `https://data.gov.il/api/3/action/datastore_search?resource_id=053cea08-09bc-40ec-8f7a-156f0677aff3&limit=1&filters=${filters}`,
+      `https://data.gov.il/api/3/action/datastore_search?resource_id=053cea08-09bc-40ec-8f7a-156f0677aff3&limit=1&include_total=false&filters=${filters}`,
     );
     return pick(data?.result?.records?.[0], {
       tozeret_nm: "maker",

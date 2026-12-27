@@ -1,3 +1,4 @@
+import { demoPhotos } from './demoPhotos';
 import type { Api, Car, CarFacts, Category, Friend, Group, Metric, Person, Rarity, Scan, Standing } from './types';
 
 /**
@@ -23,23 +24,26 @@ const sample = (
 
 // Sample figures are rough and only for the demo.
 const S = {
-  gt3: sample('Porsche', '911 GT3', '992', 2022, [2021, 2026], ['sports', 'supercar'], 1_650_000, 9_000, 502, 318, ['Its flat-six revs to 9,000 rpm.', 'מנוע הבוקסר שלו מגיע ל־9,000 סל״ד.']),
-  golf: sample('Volkswagen', 'Golf GTI', 'Mk7', 2017, [2013, 2020], ['sports', 'normal'], 88_000, 400_000, 230, 250),
-  yaris: sample('Toyota', 'Yaris', 'XP210', 2021, [2020, 2026], ['normal'], 82_000, 1_200_000, 116, 180),
-  etype: sample('Jaguar', 'E-Type', 'Series 1', 1964, [1961, 1968], ['classic', 'sports'], 620_000, 38_000, 265, 241),
+  gt3: sample('Porsche', '911 GT3', '991', 2014, [2013, 2019], ['sports', 'supercar'], 950_000, 9_000, 475, 315, ['Its flat-six revs to 9,000 rpm.', 'מנוע הבוקסר שלו מגיע ל־9,000 סל״ד.']),
+  golf: sample('Volkswagen', 'Golf GTI', 'Mk5', 2007, [2004, 2009], ['sports', 'normal'], 38_000, 400_000, 200, 235),
+  yaris: sample('Toyota', 'Yaris', 'XP90', 2007, [2005, 2013], ['normal'], 18_000, 1_200_000, 106, 175),
+  etype: sample('Jaguar', 'E-Type', 'Series 1', 1967, [1961, 1968], ['classic', 'sports'], 620_000, 38_000, 265, 241),
   f40: sample('Ferrari', 'F40', null, 1990, [1987, 1992], ['supercar', 'classic'], 11_500_000, 1_311, 471, 324, ['The last Ferrari approved by Enzo Ferrari himself.', 'הפרארי האחרונה שאנצו פרארי אישר בעצמו.']),
-  chiron: sample('Bugatti', 'Chiron', null, 2019, [2016, 2024], ['hypercar'], 19_000_000, 500, 1479, 420),
-  ghost: sample('Rolls-Royce', 'Ghost', 'Second generation', 2022, [2020, 2026], ['luxury'], 2_900_000, 15_000, 563, 250),
-  mustang: sample('Ford', 'Mustang GT', 'S550', 2018, [2015, 2023], ['muscle', 'sports'], 260_000, 350_000, 460, 250),
-  defender: sample('Land Rover', 'Defender 110', 'L663', 2023, [2020, 2026], ['offroad', 'suv'], 640_000, 300_000, 395, 191),
-  taycan: sample('Porsche', 'Taycan', 'J1', 2021, [2019, 2026], ['electric', 'sports'], 410_000, 150_000, 469, 250),
+  veyron: sample('Bugatti', 'Veyron', null, 2008, [2005, 2015], ['hypercar'], 8_500_000, 450, 1001, 407),
+  ghost: sample('Rolls-Royce', 'Ghost', 'First generation', 2011, [2009, 2020], ['luxury'], 850_000, 15_000, 563, 250),
+  mustang: sample('Ford', 'Shelby GT500', 'S197', 2014, [2010, 2014], ['muscle', 'sports'], 340_000, 22_000, 662, 320),
+  defender: sample('Land Rover', 'Defender', null, 2012, [1990, 2016], ['offroad', 'suv'], 260_000, 300_000, 122, 145),
+  mazda3: sample('Mazda', 'Mazda 3', 'BM', 2014, [2013, 2018], ['normal'], 48_000, 1_500_000, 120, 195),
+  aventador: sample('Lamborghini', 'Aventador', null, 2013, [2011, 2022], ['supercar'], 2_200_000, 11_000, 700, 350),
+  civic: sample('Honda', 'Civic Si', 'Eighth generation', 2006, [2006, 2011], ['sports', 'normal'], 32_000, 120_000, 197, 215),
+  tesla: sample('Tesla', 'Model S', null, 2014, [2012, 2026], ['electric', 'luxury'], 110_000, 400_000, 380, 210),
 };
 
 export function createDemoApi(): Api {
   let serial = 0;
   const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
   const make = (owner_id: string, facts: CarFacts, days: number, photo: string | null = null): Car => ({
-    ...facts, id: `car${++serial}`, owner_id, photo_path: '', photo_url: photo,
+    ...facts, id: `car${++serial}`, owner_id, photo_path: '', photo_url: photo ?? demoPhotos[facts.model] ?? null,
     rarity: rarityFor(facts.units_produced), created_at: daysAgo(days),
   });
 
@@ -48,7 +52,8 @@ export function createDemoApi(): Api {
   let listener: ((id: string | null) => void) | null = null;
   let cars: Car[] = [
     make(ME, S.gt3, 1), make(ME, S.golf, 3), make(ME, S.etype, 40), make(ME, S.yaris, 45),
-    make('noa', S.chiron, 60), make('noa', S.yaris, 2),
+    make(ME, S.mustang, 50), make(ME, S.tesla, 55),
+    make('noa', S.veyron, 60), make('noa', S.yaris, 2), make('noa', S.civic, 9),
     make('sam', S.ghost, 5), make('sam', S.mustang, 6), make('sam', S.golf, 50),
   ];
   const others: Record<string, { username: string; display_name: string }> = {
@@ -60,8 +65,9 @@ export function createDemoApi(): Api {
   let groups: (Omit<Group, 'member_count'> & { members: string[] })[] = [
     { id: 'g1', name: 'Sunday Spotters', invite_code: 'DEMO123456', owner_id: ME, members: [ME, 'noa', 'sam'] },
   ];
-  const upcoming = [S.f40, S.defender, S.gt3, S.taycan, S.mustang];
+  const upcoming = [S.f40, S.aventador, S.gt3, S.defender, S.civic];
   let next = 0;
+  let blocked: string[] = [];
 
   const person = (id: string): Person | null => {
     const who = id === ME ? name : others[id];
@@ -74,6 +80,7 @@ export function createDemoApi(): Api {
       c.year_from <= f.year_to && f.year_from <= c.year_to);
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const setSignedIn = (value: boolean) => { signedIn = value; listener?.(value ? ME : null); };
+  const plateOf = new Map<string, string>();
   const photoOf = new Map<string, string>();
 
   const score: Record<Exclude<Metric, 'garage_value' | 'most_cars'>, (c: Car) => number | null> = {
@@ -87,27 +94,32 @@ export function createDemoApi(): Api {
     async signIn() { setSignedIn(true); },
     async signUp() { setSignedIn(true); return true; },
     async signOut() { setSignedIn(false); },
+    async sendResetCode() {},
+    async resetPassword() { setSignedIn(true); },
     async deleteAccount() { cars = cars.filter((c) => c.owner_id !== ME); name = null; setSignedIn(false); },
     onUser(callback) { listener = callback; callback(signedIn ? ME : null); return () => { listener = null; }; },
 
     async createProfile(_id, username, display_name) { name = { username, display_name }; },
-    async getPerson(id) { return person(id); },
+    async getPerson(id) { return blocked.includes(id) ? null : person(id); },
 
     async listCars(ownerId) {
       return cars.filter((c) => c.owner_id === ownerId).sort((a, b) => b.created_at.localeCompare(a.created_at));
     },
     async getCar(id) {
       const car = cars.find((c) => c.id === id);
-      return car ? { car, plate: null } : null;
+      return car ? { car, plate: plateOf.get(id) ?? null } : null;
     },
     async deleteCar(car) { cars = cars.filter((c) => c.id !== car.id); },
-    async identify(_userId, photo) {
-      await wait(1200);
-      const facts = upcoming[next++ % upcoming.length];
-      const scanId = `scan${next}`;
+    async identify(_userId, photo, typed) {
+      await wait(2600);
+      // A looked-up plate is real, so show the matching sample car when there is one.
+      const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const match = typed && Object.values(S).find((c) => plain(typed.model).includes(plain(c.model)));
+      const facts = match ? { ...match, year: typed.year, source: 'registry' as const } : upcoming[next++ % upcoming.length];
+      const scanId = `scan${++serial}`;
       photoOf.set(scanId, photo.uri);
       return {
-        scanId, car: facts, rarity: rarityFor(facts.units_produced), plate: null,
+        scanId, car: facts, rarity: rarityFor(facts.units_produced), plate: match ? typed.plate : null,
         duplicateOf: twin(facts)?.id ?? null, photoPath: '',
       };
     },
@@ -115,6 +127,7 @@ export function createDemoApi(): Api {
       if (twin(scan.car)) throw new Error('DUPLICATE_CAR');
       const car = make(ME, scan.car, 0, photoOf.get(scan.scanId) ?? null);
       cars.push(car);
+      if (scan.plate) plateOf.set(car.id, scan.plate);
       return car.id;
     },
     async discard() {},
@@ -134,6 +147,11 @@ export function createDemoApi(): Api {
     },
     async acceptFriend(id) { friends = { ...friends, [id]: 'friend' }; },
     async removeFriend(id) { const { [id]: _gone, ...rest } = friends; friends = rest; },
+
+    async block(id) { blocked = [...blocked, id]; const { [id]: _gone, ...rest } = friends; friends = rest; },
+    async unblock(id) { blocked = blocked.filter((b) => b !== id); },
+    async listBlocked() { return blocked.map((id) => ({ id, ...others[id] })); },
+    async report() {},
 
     async listGroups() { return groups.map(({ members, ...g }) => ({ ...g, member_count: members.length })); },
     async createGroup(groupName) {

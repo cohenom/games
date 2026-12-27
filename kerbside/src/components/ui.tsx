@@ -78,7 +78,7 @@ export function Choices<T extends string>({ options, value, onChange }: {
           <Pressable key={o.value} accessibilityRole="button" accessibilityState={{ selected: on }}
             onPress={() => onChange(o.value)} hitSlop={4}
             style={[styles.choice, { backgroundColor: on ? color.text : color.panel }]}>
-            <Text style={{ fontFamily: font.semi, fontSize: 17, color: on ? color.ink : color.text }}>{o.label}</Text>
+            <Text style={{ fontFamily: /[\u0590-\u05FF]/.test(o.label) ? font.hebrew : font.semi, fontSize: 17, color: on ? color.ink : color.text }}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -90,8 +90,9 @@ export const LanguagePicker = () => (
   <Choices options={LANGUAGES} value={language} onChange={chooseLanguage} />
 );
 
-export function Page({ children, refresh, top }: {
-  children: ReactNode; refresh?: { busy: boolean; run: () => void }; top?: boolean;
+/** `top`: no header above, so clear the status bar. `bleed`: starts with a photo that runs under it. */
+export function Page({ children, refresh, top, bleed }: {
+  children: ReactNode; refresh?: { busy: boolean; run: () => void }; top?: boolean; bleed?: boolean;
 }) {
   const inset = useSafeAreaInsets();
   return (
@@ -100,7 +101,7 @@ export function Page({ children, refresh, top }: {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
       refreshControl={refresh && <RefreshControl refreshing={refresh.busy} onRefresh={refresh.run} tintColor={color.muted} />}
-      contentContainerStyle={[styles.page, { paddingTop: (top ? inset.top : 0) + 16, paddingBottom: inset.bottom + 32 }]}>
+      contentContainerStyle={[styles.page, { paddingTop: bleed ? 0 : (top ? inset.top : 0) + 16, paddingBottom: inset.bottom + 32 }]}>
       {children}
     </ScrollView>
   );

@@ -1,3 +1,5 @@
+import type { PlateRecord } from './registry';
+
 export const CATEGORIES = [
   'hypercar', 'supercar', 'sports', 'muscle', 'luxury', 'classic',
   'suv', 'offroad', 'truck', 'electric', 'normal',
@@ -83,6 +85,9 @@ export type Api = {
   /** Resolves to false when the address must be confirmed by email first. */
   signUp(email: string, password: string): Promise<boolean>;
   signOut(): Promise<void>;
+  sendResetCode(email: string): Promise<void>;
+  /** Also signs in. */
+  resetPassword(email: string, code: string, password: string): Promise<void>;
   deleteAccount(): Promise<void>;
   /** Calls back with the signed-in user's id now and on every change. */
   onUser(callback: (id: string | null) => void): () => void;
@@ -93,8 +98,8 @@ export type Api = {
   listCars(ownerId: string): Promise<Car[]>;
   getCar(id: string): Promise<{ car: Car; plate: string | null } | null>;
   deleteCar(car: Car): Promise<void>;
-  /** `base64` is a resized JPEG; `uri` is the same picture for display. */
-  identify(userId: string, photo: { uri: string; base64: string }): Promise<Scan>;
+  /** `typed` is the record of a plate the person looked up first. `base64` is a resized JPEG; `uri` is the same picture for display. */
+  identify(userId: string, photo: { uri: string; base64: string }, typed: PlateRecord | null): Promise<Scan>;
   collect(scan: Scan): Promise<string>;
   discard(scan: Scan): Promise<void>;
 
@@ -102,6 +107,11 @@ export type Api = {
   requestFriend(username: string): Promise<void>;
   acceptFriend(id: string): Promise<void>;
   removeFriend(id: string): Promise<void>;
+
+  block(id: string): Promise<void>;
+  unblock(id: string): Promise<void>;
+  listBlocked(): Promise<Pick<Person, 'id' | 'username' | 'display_name'>[]>;
+  report(id: string): Promise<void>;
 
   listGroups(): Promise<Group[]>;
   createGroup(name: string): Promise<string>;

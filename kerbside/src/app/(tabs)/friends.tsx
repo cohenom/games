@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Plate } from '@/components/cars';
+import { Price } from '@/components/cars';
 import { PersonRow } from '@/components/people';
 import { Button, ErrorText, Field, Notice, Page, Pending, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -47,7 +47,7 @@ export default function Friends() {
           ))}
           {having('friend').sort((a, b) => b.garage_value! - a.garage_value!).map((f) => (
             <PersonRow key={f.id} id={f.id} name={f.display_name} detail={t.friends.friend(f.username, f.car_count!)}
-              right={<Plate>{money(f.garage_value!)}</Plate>} />
+              right={<Price>{money(f.garage_value!)}</Price>} />
           ))}
           {having('outgoing').map((f) => (
             <PersonRow key={f.id} id={f.id} link={false} name={f.display_name} detail={t.friends.outgoing(f.username)}
